@@ -1,0 +1,2538 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>노수어(Nuosu Yi) 닮은꼴 입력기</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Noto Sans Yi & Inter 폰트 로드 (노수어 글꼴 정상 렌더링 지원) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Sans+Yi&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', 'Noto Sans Yi', sans-serif;
+        }
+        .yi-font {
+            font-family: 'Noto Sans Yi', sans-serif;
+        }
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-xl yi-font shadow-sm">
+                    ꆈ
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">노수어(Nuosu Yi) 닮은꼴 입력기</h1>
+                    <p class="text-xs text-slate-500">순서 무관 모양 코드 매칭 &middot; <span class="text-indigo-600 font-medium">◌x = ◌</span> 성조 규칙 자동 적용</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="toggleDataModalBtn" class="px-3 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
+                    사전 데이터 관리 (<span id="dictCountBadge">0</span>자)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 작업 영역 -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 flex flex-col gap-6">
+
+        <!-- 토스트 알림 영역 (alert() 대체용) -->
+        <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+        <!-- 1. 코드 입력 영역 및 실시간 추천 후보 -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <label for="codeInput" class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                        닮은꼴 코드 입력 영역
+                    </label>
+                    <span class="text-xs text-slate-500">
+                        팁: <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px] font-mono">1~9</kbd> 또는 <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px] font-mono">Enter</kbd>로 빠른 입력
+                    </span>
+                </div>
+                
+                <div class="relative flex items-center">
+                    <input 
+                        type="text" 
+                        id="codeInput" 
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="예: 0s-, (o, co, c-n, ccdi 또는 로마자 jut, jux..." 
+                        class="w-full pl-4 pr-20 py-3 text-base sm:text-lg font-mono bg-white border-2 border-indigo-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 rounded-xl outline-none transition"
+                    >
+                    <button 
+                        id="clearCodeBtn" 
+                        title="코드 지우기 (Esc)"
+                        class="hidden absolute right-3 px-2.5 py-1 text-xs font-medium text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+                        지우기
+                    </button>
+                </div>
+
+                <!-- 닮은꼴 코드 전용 가상 키보드 (사전 데이터 내 모든 코드 문자 자동 추출) -->
+                <div class="mt-3 pt-3 border-t border-slate-200/70">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+                            <span>⌨️ 닮은꼴 코드 키보드</span>
+                            <span class="text-[11px] font-normal text-slate-400">(사용 빈도순 정렬 &middot; 클릭 입력)</span>
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" id="kbdBackspaceBtn" class="px-2 py-0.5 text-[11px] font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded transition">
+                                ← 지움
+                            </button>
+                            <button type="button" id="toggleKbdBtn" class="px-2 py-0.5 text-[11px] font-medium bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded transition">
+                                접기/펼치기
+                            </button>
+                        </div>
+                    </div>
+                    <div id="codeKeyboardContainer" class="flex flex-wrap gap-1 max-h-36 overflow-y-auto p-2 bg-white border border-slate-200 rounded-xl">
+                        <!-- JS로 사전에 쓰인 모든 코드 문자 버튼 동적 생성 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 추천 후보 글자 리스트 영역 -->
+            <div class="p-4 sm:p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400" id="candidateStatusText">
+                        전체 등록 글자 목록 (글자 드래그 복사 가능 &middot; 클릭 시 본문 입력)
+                    </span>
+                    <span class="text-xs text-slate-400" id="matchCountText"></span>
+                </div>
+
+                <!-- 후보 카드 그리드 -->
+                <div id="candidatesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                    <!-- JS로 동적 렌더링 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 노수어 본문 입력 영역 (별도 설치) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm flex-1 flex flex-col overflow-hidden">
+            <div class="p-4 sm:px-5 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+                <label for="nuosuOutput" class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    노수어 입력 영역 (문서 편집)
+                </label>
+                
+                <!-- 툴바 버튼 -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-insert=" " class="quick-punct px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition" title="띄어쓰기">공백</button>
+                    <button type="button" data-insert="ꀕ" class="quick-punct yi-font px-2.5 py-1 text-sm bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition" title="음절 반복 부호 (ꀕ)">ꀕ</button>
+                    <button type="button" data-insert="。" class="quick-punct px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition" title="마침표">。</button>
+                    <button type="button" data-insert="，" class="quick-punct px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition" title="쉼표">，</button>
+                    <div class="h-4 w-[1px] bg-slate-200 mx-1"></div>
+                    <button id="backspaceOutputBtn" class="px-2.5 py-1 text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 rounded-lg transition">
+                        ← 한 글자 지우기
+                    </button>
+                    <button id="copyOutputBtn" class="px-3 py-1 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                        전체 복사
+                    </button>
+                    <button id="clearOutputBtn" class="px-2.5 py-1 text-xs font-medium bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 rounded-lg transition">
+                        비우기
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 sm:p-5 flex-1 flex flex-col">
+                <textarea 
+                    id="nuosuOutput" 
+                    rows="4"
+                    placeholder="위 후보 목록에서 글자를 클릭하거나 숫자키를 눌러 노수어 문장을 작성하세요..."
+                    class="w-full flex-1 p-4 text-2xl sm:text-3xl leading-relaxed yi-font bg-slate-50/50 border border-slate-200 focus:bg-white focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 rounded-xl outline-none resize-y transition"
+                ></textarea>
+                
+                <!-- 출력 아래 МФА(IPA) 실시간 변환 표시 영역 -->
+                <div class="mt-3 p-3.5 bg-slate-100/80 border border-slate-200/80 rounded-xl flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                            <span class="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded text-[10px] font-mono">МФА / IPA</span>
+                            발음 기호 자동 변환 출력
+                        </span>
+                        <button id="copyIpaBtn" type="button" class="px-2 py-0.5 text-[11px] font-medium bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-md transition">
+                            МФА 복사
+                        </button>
+                    </div>
+                    <div id="ipaOutputDisplay" class="font-mono text-sm sm:text-base text-slate-800 break-all min-h-[1.5rem] leading-relaxed">
+                        <span class="text-slate-400 text-xs font-sans">노수어를 입력하면 아래에 МФА(국제음성기호)가 자동으로 표시됩니다.</span>
+                    </div>
+                </div>
+
+                <div class="mt-2.5 flex items-center justify-between text-xs text-slate-400">
+                    <span>노수어 음절 문자는 유니코드(U+A000 ~ U+A48C) 표준으로 입력됩니다.</span>
+                    <span id="charCountDisplay">0 글자</span>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 사전 데이터 편집/추가 모달 -->
+    <div id="dataModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">노수어 닮은꼴 사전 데이터 편집</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">제시해주신 형식 그대로 데이터를 붙여넣어 사전을 확장할 수 있습니다.</p>
+                </div>
+                <button id="closeDataModalBtn" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <div class="p-4 sm:p-5 overflow-y-auto flex-1 flex flex-col gap-3">
+                <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 text-xs text-indigo-900 space-y-1">
+                    <p class="font-semibold">입력 형식 및 자동 규칙 안내:</p>
+                    <ul class="list-disc list-inside space-y-0.5 text-indigo-800">
+                        <li>형식: <code class="bg-white px-1 rounded">'코드1 코드2' : '노수문자' : '[IPA]' : '„로마자“',</code></li>
+                        <li><strong>◌x 성조 규칙 자동 상속:</strong> 로마자가 <code class="bg-white px-1 rounded">x</code>로 끝나는 글자(예: <code class="bg-white px-1 rounded">jux</code>)의 코드가 비어있거나 추가될 때, 기본 성조(<code class="bg-white px-1 rounded">ju</code>)의 닮은꼴 코드를 자동으로 공유합니다!</li>
+                    </ul>
+                </div>
+
+                <textarea 
+                    id="rawDictTextarea" 
+                    rows="12" 
+                    class="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl focus:border-indigo-500 outline-none leading-relaxed"
+                ></textarea>
+            </div>
+
+            <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                <button id="resetDefaultDictBtn" class="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 transition">
+                    기본값으로 초기화
+                </button>
+                <div class="flex items-center gap-2">
+                    <button id="cancelModalBtn" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-200 rounded-xl transition">취소</button>
+                    <button id="saveDictBtn" class="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition">
+                        저장 및 적용
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 1. 초기 제공 데이터 (사용자 제공 데이터 원본 포맷)
+         */
+        const DEFAULT_RAW_DICT = `'u--' : 'ꀀ' : '[∅ɪ˥]' : '„∅it“',
+'' : 'ꀁ' : '[∅ɪ˦]' : '„∅ix“',
+'u)-' : 'ꀂ' : '[∅ɪ˧]' : '„∅i“',
+')d' : 'ꀃ' : '[∅ɪ˨˩]' : '„∅ip“',
+'0u-' : 'ꀄ' : '[∅ɛ˥]' : '„∅iet“',
+'' : 'ꀅ' : '[∅ɛ˦]' : '„∅iex“',
+'<o>' : 'ꀆ' : '[∅ɛ˧]' : '„∅ie“',
+'0c' : 'ꀇ' : '[∅ɛ˨˩]' : '„∅iep“',
+'\n' : 'ꀈ' : '[∅a˥]' : '„∅at“',
+'' : 'ꀉ' : '[∅a˦]' : '„∅ax“',
+'s-l' : 'ꀊ' : '[∅a˧]' : '„∅a“',
+'s-(' : 'ꀋ' : '[∅a˨˩]' : '„∅ap“',
+'' : '.' : '[∅ɔ˥]' : '„∅uot“',
+'' : 'ꀌ' : '[∅ɔ˦]' : '„∅uox“',
+'l-l: н:' : 'ꀍ' : '[∅ɔ˧]' : '„∅uo“',
+'oou' : 'ꀎ' : '[∅ɔ˨˩]' : '„∅uop“',
+'oi{' : 'ꀏ' : '[∅ʊ˥]' : '„∅ot“',
+'' : 'ꀐ' : '[∅ʊ˦]' : '„∅ox“',
+'s0i' : 'ꀑ' : '[∅ʊ˧]' : '„∅o“',
+'s0' : 'ꀒ' : '[∅ʊ˨˩]' : '„∅op“',
+'' : '.' : '[∅ɯ̽˥]' : '„∅et“',
+'' : 'ꀓ' : '[∅ɯ̽˦]' : '„∅ex“',
+'}s-' : 'ꀔ' : '[∅ɯ̽˧]' : '„∅e“',
+'' : '.' : '[∅ɯ̽˨˩]' : '„∅ep“',
+'' : '.' : '[∅v̩ʷ˥]' : '„∅ut“',
+'' : '.' : '[∅v̩ʷ˦]' : '„∅ux“',
+'' : '.' : '[∅v̩ʷ˧]' : '„∅u“',
+'' : '.' : '[∅v̩ʷ˨˩]' : '„∅up“',
+'' : '.' : '[∅v̠̩ʷ˦]' : '„∅urx“',
+'' : '.' : '[∅v̠̩ʷ˧]' : '„∅ur“',
+'' : '.' : '[∅z̩˥]' : '„∅yt“',
+'' : '.' : '[∅z̩˦]' : '„∅yx“',
+'' : '.' : '[∅z̩˧]' : '„∅y“',
+'' : '.' : '[∅z̩˨˩]' : '„∅yp“',
+'' : '.' : '[∅z̠̩˦]' : '„∅yrx“',
+'' : '.' : '[∅z̠̩˧]' : '„∅yr“',
+'0x' : 'ꀖ' : '[pɪ˥]' : '„bit“',
+'' : 'ꀗ' : '[pɪ˦]' : '„bix“',
+'l(-' : 'ꀘ' : '[pɪ˧]' : '„bi“',
+'nc-' : 'ꀙ' : '[pɪ˨˩]' : '„bip“',
+'0(-' : 'ꀚ' : '[pɛ˥]' : '„biet“',
+'' : 'ꀛ' : '[pɛ˦]' : '„biex“',
+'0/' : 'ꀜ' : '[pɛ˧]' : '„bie“',
+'0}' : 'ꀝ' : '[pɛ˨˩]' : '„biep“',
+'i-io нo' : 'ꀞ' : '[pa˥]' : '„bat“',
+'' : 'ꀟ' : '[pa˦]' : '„bax“',
+'i-iw нw' : 'ꀠ' : '[pa˧]' : '„ba“',
+'i-i/\ н/\' : 'ꀡ' : '[pa˨˩]' : '„bap“',
+'' : '.' : '[pɔ˥]' : '„buot“',
+'' : 'ꀢ' : '[pɔ˦]' : '„buox“',
+'ni' : 'ꀣ' : '[pɔ˧]' : '„buo“',
+'n-i-' : 'ꀤ' : '[pɔ˨˩]' : '„buop“',
+'\\/ccc хє' : '&lt;selection-tag&gt;ꀥ&lt;/selection-tag&gt;' : '[pʊ˥]' : '„bot“',
+'0i' : 'ꀦ' : '[pʊ˦]' : '„box“',
+'0i' : 'ꀧ' : '[pʊ˧]' : '„bo“',
+'=i=i' : 'ꀨ' : '[pʊ˨˩]' : '„bop“',
+'' : '.' : '[pɯ̽˥]' : '„bet“',
+'' : 'ꀩ' : '[pɯ̽˦]' : '„bex“',
+'mui miu' : 'ꀪ' : '[pɯ̽˧]' : '„be“',
+'-lx- -ж-' : 'ꀫ' : '[pɯ̽˨˩]' : '„bep“',
+'oi' : 'ꀬ' : '[pv̩ʷ˥]' : '„but“',
+'li' : 'ꀭ' : '[pv̩ʷ˦]' : '„bux“',
+'li' : 'ꀮ' : '[pv̩ʷ˧]' : '„bu“',
+'(c' : 'ꀯ' : '[pv̩ʷ˨˩]' : '„bup“',
+'' : 'ꀰ' : '[pv̠̩ʷ˦]' : '„burx“',
+'u=' : 'ꀱ' : '[pv̠̩ʷ˧]' : '„bur“',
+'sx' : 'ꀲ' : '[pz̩˥]' : '„byt“',
+'' : 'ꀳ' : '[pz̩˦]' : '„byx“',
+'s{' : 'ꀴ' : '[pz̩˧]' : '„by“',
+'ffu' : 'ꀵ' : '[pz̩˨˩]' : '„byp“',
+'' : 'ꀶ' : '[pz̠̩˦]' : '„byrx“',
+'di::' : 'ꀷ' : '[pz̠̩˧]' : '„byr“',
+'d=' : 'ꀸ' : '[pʰɪ˥]' : '„pit“',
+'' : 'ꀹ' : '[pʰɪ˦]' : '„pix“',
+'0i-' : 'ꀺ' : '[pʰɪ˧]' : '„pi“',
+'xii' : 'ꀻ' : '[pʰɪ˨˩]' : '„pip“',
+'' : '.' : '[pʰɛ˥]' : '„piet“',
+'' : 'ꀼ' : '[pʰɛ˦]' : '„piex“',
+'0-ii' : 'ꀽ' : '[pʰɛ˧]' : '„pie“',
+'owi oiw' : 'ꀾ' : '[pʰɛ˨˩]' : '„piep“',
+'l-l н' : 'ꀿ' : '[pʰa˥]' : '„pat“',
+'' : 'ꁀ' : '[pʰa˦]' : '„pax“',
+'u+' : 'ꁁ' : '[pʰa˧]' : '„pa“',
+'u-l' : 'ꁂ' : '[pʰa˨˩]' : '„pap“',
+'' : '.' : '[pʰɔ˥]' : '„puot“',
+'' : 'ꁃ' : '[pʰɔ˦]' : '„puox“',
+'c-iili' : 'ꁄ' : '[pʰɔ˧]' : '„puo“',
+'o+u' : 'ꁅ' : '[pʰɔ˨˩]' : '„puop“',
+'0=} 벼 펴' : 'ꁆ' : '[pʰʊ˥]' : '„pot“',
+'ᄈᆖ' : 'ꁇ' : '[pʰʊ˦]' : '„pox“',
+'ui= ᄈᆖ' : 'ꁈ' : '[pʰʊ˧]' : '„po“',
+'c-=l ᄐᆃ' : 'ꁉ' : '[pʰʊ˨˩]' : '„pop“',
+'' : '.' : '[pʰɯ̽˥]' : '„pet“',
+'' : '.' : '[pʰɯ̽˦]' : '„pex“',
+'' : '.' : '[pʰɯ̽˧]' : '„pe“',
+'' : '.' : '[pʰɯ̽˨˩]' : '„pep“',
+'[ nи' : 'ꁊ' : '[pʰv̩ʷ˥]' : '„put“',
+'' : 'ꁋ' : '[pʰv̩ʷ˦]' : '„pux“',
+'{l=' : 'ꁌ' : '[pʰv̩ʷ˧]' : '„pu“',
+'sci' : 'ꁍ' : '[pʰv̩ʷ˨˩]' : '„pup“',
+'' : 'ꁎ' : '[pʰv̠̩ʷ˦]' : '„purx“',
+'0ii-i' : 'ꁏ' : '[pʰv̠̩ʷ˧]' : '„pur“',
+'d' : 'ꁐ' : '[pʰz̩˥]' : '„pyt“',
+'' : 'ꁑ' : '[pʰz̩˦]' : '„pyx“',
+'llxi' : 'ꁒ' : '[pʰz̩˧]' : '„py“',
+'ffiu' : 'ꁓ' : '[pʰz̩˨˩]' : '„pyp“',
+'' : 'ꁔ' : '[pʰz̠̩˦]' : '„pyrx“',
+'dii' : 'ꁕ' : '[pʰz̠̩˧]' : '„pyr“',
+'0=w' : 'ꁖ' : '[bɪ˥]' : '„bbit“',
+'' : 'ꁗ' : '[bɪ˦]' : '„bbix“',
+'xl' : 'ꁘ' : '[bɪ˧]' : '„bbi“',
+'0)(' : 'ꁙ' : '[bɪ˨˩]' : '„bbip“',
+'owi' : 'ꁚ' : '[bɛ˥]' : '„bbiet“',
+'' : 'ꁛ' : '[bɛ˦]' : '„bbiex“',
+'s((- s(c-' : 'ꁜ' : '[bɛ˧]' : '„bbie“',
+')(-' : 'ꁝ' : '[bɛ˨˩]' : '„bbiep“',
+')=-(' : 'ꁞ' : '[ba˥]' : '„bbat“',
+'' : 'ꁟ' : '[ba˦]' : '„bbax“',
+'xlxl' : 'ꁠ' : '[ba˧]' : '„bba“',
+'w=' : 'ꁡ' : '[ba˨˩]' : '„bbap“',
+'' : '.' : '[bɔ˥]' : '„bbuot“',
+'n=l' : 'ꁢ' : '[bɔ˦]' : '„bbuox“',
+'n=l' : 'ꁣ' : '[bɔ˧]' : '„bbuo“',
+':0:' : 'ꁤ' : '[bɔ˨˩]' : '„bbuop“',
+'(li cli' : 'ꁥ' : '[bʊ˥]' : '„bbot“',
+'' : 'ꁦ' : '[bʊ˦]' : '„bbox“',
+'xl=' : 'ꁧ' : '[bʊ˧]' : '„bbo“',
+'mлui' : 'ꁨ' : '[bʊ˨˩]' : '„bbop“',
+'' : '.' : '[bɯ̽˥]' : '„bbet“',
+'' : 'ꁩ' : '[bɯ̽˦]' : '„bbex“',
+'nn=' : 'ꁪ' : '[bɯ̽˧]' : '„bbe“',
+'ln-/' : 'ꁫ' : '[bɯ̽˨˩]' : '„bbep“',
+'n)()(' : 'ꁬ' : '[bv̩ʷ˥]' : '„bbut“',
+'lli' : 'ꁭ' : '[bv̩ʷ˦]' : '„bbux“',
+'sni' : 'ꁮ' : '[bv̩ʷ˧]' : '„bbu“',
+'nni' : 'ꁯ' : '[bv̩ʷ˨˩]' : '„bbup“',
+'' : 'ꁰ' : '[bv̠̩ʷ˦]' : '„bburx“',
+'nлi' : 'ꁱ' : '[bv̠̩ʷ˧]' : '„bbur“',
+'ss-i' : 'ꁲ' : '[bz̩˥]' : '„bbyt“',
+'' : 'ꁳ' : '[bz̩˦]' : '„bbyx“',
+'sii' : 'ꁴ' : '[bz̩˧]' : '„bby“',
+'ss' : 'ꁵ' : '[bz̩˨˩]' : '„bbyp“',
+'' : '.' : '[bz̠̩˦]' : '„bbyrx“',
+'' : '.' : '[bz̠̩˧]' : '„bbyr“',
+'fii-:' : 'ꁶ' : '[ᵐbɪ˥]' : '„nbit“',
+'' : 'ꁷ' : '[ᵐbɪ˦]' : '„nbix“',
+'o+ui' : 'ꁸ' : '[ᵐbɪ˧]' : '„nbi“',
+'ff=' : 'ꁹ' : '[ᵐbɪ˨˩]' : '„nbip“',
+'' : '.' : '[ᵐbɛ˥]' : '„nbiet“',
+'' : 'ꁺ' : '[ᵐbɛ˦]' : '„nbiex“',
+'-=l' : 'ꁻ' : '[ᵐbɛ˧]' : '„nbie“',
+'=|' : 'ꁼ' : '[ᵐbɛ˨˩]' : '„nbiep“',
+'w-:i' : 'ꁽ' : '[ᵐba˥]' : '„nbat“',
+'' : 'ꁾ' : '[ᵐba˦]' : '„nbax“',
+'x=' : 'ꁿ' : '[ᵐba˧]' : '„nba“',
+'lxl' : 'ꂀ' : '[ᵐba˨˩]' : '„nbap“',
+'' : '.' : '[ᵐbɔ˥]' : '„nbuot“',
+'' : '.' : '[ᵐbɔ˦]' : '„nbuox“',
+'' : '.' : '[ᵐbɔ˧]' : '„nbuo“',
+'' : '.' : '[ᵐbɔ˨˩]' : '„nbuop“',
+'/[i' : 'ꂁ' : '[ᵐbʊ˥]' : '„nbot“',
+'' : 'ꂂ' : '[ᵐbʊ˦]' : '„nbox“',
+'w+u' : 'ꂃ' : '[ᵐbʊ˧]' : '„nbo“',
+'wiu' : 'ꂄ' : '[ᵐbʊ˨˩]' : '„nbop“',
+'' : '.' : '[ᵐbɯ̽˥]' : '„nbet“',
+'' : '.' : '[ᵐbɯ̽˦]' : '„nbex“',
+'' : '.' : '[ᵐbɯ̽˧]' : '„nbe“',
+'' : '.' : '[ᵐbɯ̽˨˩]' : '„nbep“',
+'cl-' : 'ꂅ' : '[ᵐbv̩ʷ˥]' : '„nbut“',
+'' : 'ꂆ' : '[ᵐbv̩ʷ˦]' : '„nbux“',
+'0cii' : 'ꂇ' : '[ᵐbv̩ʷ˧]' : '„nbu“',
+'oli фi' : 'ꂈ' : '[ᵐbv̩ʷ˨˩]' : '„nbup“',
+'' : 'ꂉ' : '[ᵐbv̠̩ʷ˦]' : '„nburx“',
+'00-:' : 'ꂊ' : '[ᵐbv̠̩ʷ˧]' : '„nbur“',
+'0(-:' : 'ꂋ' : '[ᵐbz̩˥]' : '„nbyt“',
+'' : 'ꂌ' : '[ᵐbz̩˦]' : '„nbyx“',
+'ul-:.' : 'ꂍ' : '[ᵐbz̩˧]' : '„nby“',
+'n){' : 'ꂎ' : '[ᵐbz̩˨˩]' : '„nbyp“',
+'' : 'ꂏ' : '[ᵐbz̠̩˦]' : '„nbyrx“',
+'llxl-' : 'ꂐ' : '[ᵐbz̠̩˧]' : '„nbyr“',
+'sii' : 'ꂑ' : '[m̥ɪ˥]' : '„hmit“',
+'' : 'ꂒ' : '[m̥ɪ˦]' : '„hmix“',
+'u-лl ж-' : 'ꂓ' : '[m̥ɪ˧]' : '„hmi“',
+'0oi/\' : 'ꂔ' : '[m̥ɪ˨˩]' : '„hmip“',
+'' : '.' : '[m̥ɛ˥]' : '„hmiet“',
+'' : 'ꂕ' : '[m̥ɛ˦]' : '„hmiex“',
+'ujii' : 'ꂖ' : '[m̥ɛ˧]' : '„hmie“',
+'nii' : 'ꂗ' : '[m̥ɛ˨˩]' : '„hmiep“',
+'s\iii' : 'ꂘ' : '[m̥a˥]' : '„hmat“',
+'' : 'ꂙ' : '[m̥a˦]' : '„hmax“',
+'no' : 'ꂚ' : '[m̥a˧]' : '„hma“',
+')f-' : 'ꂛ' : '[m̥a˨˩]' : '„hmap“',
+'' : '.' : '[m̥ɔ˥]' : '„hmuot“',
+'' : 'ꂜ' : '[m̥ɔ˦]' : '„hmuox“',
+'nj/' : 'ꂝ' : '[m̥ɔ˧]' : '„hmuo“',
+'ni- in-' : 'ꂞ' : '[m̥ɔ˨˩]' : '„hmuop“',
+'do' : 'ꂟ' : '[m̥ʊ˥]' : '„hmot“',
+'' : 'ꂠ' : '[m̥ʊ˦]' : '„hmox“',
+'diii' : 'ꂡ' : '[m̥ʊ˧]' : '„hmo“',
+'so' : 'ꂢ' : '[m̥ʊ˨˩]' : '„hmop“',
+'' : '.' : '[m̥ɯ̽˥]' : '„hmet“',
+'' : '.' : '[m̥ɯ̽˦]' : '„hmex“',
+'' : '.' : '[m̥ɯ̽˧]' : '„hme“',
+'' : '.' : '[m̥ɯ̽˨˩]' : '„hmep“',
+'-x-i' : 'ꂣ' : '[m̥v̩ʷ˥]' : '„hmut“',
+'' : 'ꂤ' : '[m̥v̩ʷ˦]' : '„hmux“',
+'l:: ::l' : 'ꂥ' : '[m̥v̩ʷ˧]' : '„hmu“',
+'0l::' : 'ꂦ' : '[m̥v̩ʷ˨˩]' : '„hmup“',
+'' : 'ꂧ' : '[m̥v̠̩ʷ˦]' : '„hmurx“',
+'uiii' : 'ꂨ' : '[m̥v̠̩ʷ˧]' : '„hmur“',
+'' : '.' : '[m̥z̩˥]' : '„hmyt“',
+'' : 'ꂩ' : '[m̥z̩˦]' : '„hmyx“',
+'l\ii' : 'ꂪ' : '[m̥z̩˧]' : '„hmy“',
+':::n' : 'ꂫ' : '[m̥z̩˨˩]' : '„hmyp“',
+'' : 'ꂬ' : '[m̥z̠̩˦]' : '„hmyrx“',
+'o+wii' : 'ꂭ' : '[m̥z̠̩˧]' : '„hmyr“',
+'0m-' : 'ꂮ' : '[mɪ˥]' : '„mit“',
+'' : 'ꂯ' : '[mɪ˦]' : '„mix“',
+'n<' : 'ꂰ' : '[mɪ˧]' : '„mi“',
+'n=' : 'ꂱ' : '[mɪ˨˩]' : '„mip“',
+'' : '.' : '[mɛ˥]' : '„miet“',
+'' : 'ꂲ' : '[mɛ˦]' : '„miex“',
+'0xi' : 'ꂳ' : '[mɛ˧]' : '„mie“',
+'nii' : 'ꂴ' : '[mɛ˨˩]' : '„miep“',
+'fff-' : 'ꂵ' : '[ma˥]' : '„mat“',
+'' : 'ꂶ' : '[ma˦]' : '„max“',
+'0-' : 'ꂷ' : '[ma˧]' : '„ma“',
+'wl=' : 'ꂸ' : '[ma˨˩]' : '„map“',
+'u=- =-u' : 'ꂹ' : '[mɔ˥]' : '„muot“',
+'' : 'ꂺ' : '[mɔ˦]' : '„muox“',
+'ss=' : 'ꂻ' : '[mɔ˧]' : '„muo“',
+'s=0i' : 'ꂼ' : '[mɔ˨˩]' : '„muop“',
+'di' : 'ꂽ' : '[mʊ˥]' : '„mot“',
+'' : 'ꂾ' : '[mʊ˦]' : '„mox“',
+'f)л' : 'ꂿ' : '[mʊ˧]' : '„mo“',
+'n' : 'ꃀ' : '[mʊ˨˩]' : '„mop“',
+'' : '.' : '[mɯ̽˥]' : '„met“',
+'' : 'ꃁ' : '[mɯ̽˦]' : '„mex“',
+'l-o' : 'ꃂ' : '[mɯ̽˧]' : '„me“',
+'' : '.' : '[mɯ̽˨˩]' : '„mep“',
+'lii} iil}' : 'ꃃ' : '[mv̩ʷ˥]' : '„mut“',
+'' : 'ꃄ' : '[mv̩ʷ˦]' : '„mux“',
+'l-l н' : 'ꃅ' : '[mv̩ʷ˧]' : '„mu“',
+'go' : 'ꃆ' : '[mv̩ʷ˨˩]' : '„mup“',
+'' : 'ꃇ' : '[mv̠̩ʷ˦]' : '„murx“',
+'il=' : 'ꃈ' : '[mv̠̩ʷ˧]' : '„mur“',
+'n)(' : 'ꃉ' : '[mz̩˥]' : '„myt“',
+'' : 'ꃊ' : '[mz̩˦]' : '„myx“',
+'uii' : 'ꃋ' : '[mz̩˧]' : '„my“',
+'l-:' : 'ꃌ' : '[mz̩˨˩]' : '„myp“',
+'' : '.' : '[mz̠̩˦]' : '„myrx“',
+'' : '.' : '[mz̠̩˧]' : '„myr“',
+'лw==' : 'ꃍ' : '[fɪ˥]' : '„fit“',
+'' : 'ꃎ' : '[fɪ˦]' : '„fix“',
+'i-s' : 'ꃏ' : '[fɪ˧]' : '„fi“',
+'i-n' : 'ꃐ' : '[fɪ˨˩]' : '„fip“',
+'' : '.' : '[fɛ˥]' : '„fiet“',
+'' : '.' : '[fɛ˦]' : '„fiex“',
+'' : '.' : '[fɛ˧]' : '„fie“',
+'' : '.' : '[fɛ˨˩]' : '„fiep“',
+'lf-oo' : 'ꃑ' : '[fa˥]' : '„fat“',
+'' : 'ꃒ' : '[fa˦]' : '„fax“',
+'niiu' : 'ꃓ' : '[fa˧]' : '„fa“',
+'niiiu' : 'ꃔ' : '[fa˨˩]' : '„fap“',
+'' : '.' : '[fɔ˥]' : '„fuot“',
+'' : '.' : '[fɔ˦]' : '„fuox“',
+'' : '.' : '[fɔ˧]' : '„fuo“',
+'' : '.' : '[fɔ˨˩]' : '„fuop“',
+'' : '.' : '[fʊ˥]' : '„fot“',
+'' : 'ꃕ' : '[fʊ˦]' : '„fox“',
+')}l' : 'ꃖ' : '[fʊ˧]' : '„fo“',
+'}l-:' : 'ꃗ' : '[fʊ˨˩]' : '„fop“',
+'' : '.' : '[fɯ̽˥]' : '„fet“',
+'' : '.' : '[fɯ̽˦]' : '„fex“',
+'' : '.' : '[fɯ̽˧]' : '„fe“',
+'' : '.' : '[fɯ̽˨˩]' : '„fep“',
+'fiii' : 'ꃘ' : '[fv̩ʷ˥]' : '„fut“',
+'' : 'ꃙ' : '[fv̩ʷ˦]' : '„fux“',
+'ll-\/ \ll-/' : 'ꃚ' : '[fv̩ʷ˧]' : '„fu“',
+'iixiii' : 'ꃛ' : '[fv̩ʷ˨˩]' : '„fup“',
+'' : 'ꃜ' : '[fv̠̩ʷ˦]' : '„furx“',
+')ni' : 'ꃝ' : '[fv̠̩ʷ˧]' : '„fur“',
+'n=' : 'ꃞ' : '[fz̩˥]' : '„fyt“',
+'' : 'ꃟ' : '[fz̩˦]' : '„fyx“',
+'un/' : 'ꃠ' : '[fz̩˧]' : '„fy“',
+'un/' : 'ꃡ' : '[fz̩˨˩]' : '„fyp“',
+'' : '.' : '[fz̠̩˦]' : '„fyrx“',
+'' : '.' : '[fz̠̩˧]' : '„fyr“',
+'uni' : 'ꃢ' : '[vɪ˥]' : '„vit“',
+'' : 'ꃣ' : '[vɪ˦]' : '„vix“',
+'s(' : 'ꃤ' : '[vɪ˧]' : '„vi“',
+'nli)' : 'ꃥ' : '[vɪ˨˩]' : '„vip“',
+'li/' : 'ꃦ' : '[vɛ˥]' : '„viet“',
+'' : 'ꃧ' : '[vɛ˦]' : '„viex“',
+'xlii=' : 'ꃨ' : '[vɛ˧]' : '„vie“',
+'-li)-' : 'ꃩ' : '[vɛ˨˩]' : '„viep“',
+'0=' : 'ꃪ' : '[va˥]' : '„vat“',
+'' : 'ꃫ' : '[va˦]' : '„vax“',
+'uл' : 'ꃬ' : '[va˧]' : '„va“',
+'sxi' : 'ꃭ' : '[va˨˩]' : '„vap“',
+'' : '.' : '[vɔ˥]' : '„vuot“',
+'' : '.' : '[vɔ˦]' : '„vuox“',
+'' : '.' : '[vɔ˧]' : '„vuo“',
+'' : '.' : '[vɔ˨˩]' : '„vuop“',
+'un nu' : 'ꃮ' : '[vʊ˥]' : '„vot“',
+'' : 'ꃯ' : '[vʊ˦]' : '„vox“',
+'ol/' : 'ꃰ' : '[vʊ˧]' : '„vo“',
+'{ni' : 'ꃱ' : '[vʊ˨˩]' : '„vop“',
+'' : '.' : '[vɯ̽˥]' : '„vet“',
+'' : 'ꃲ' : '[vɯ̽˦]' : '„vex“',
+'' : '.' : '[vɯ̽˧]' : '„ve“',
+'c}' : 'ꃳ' : '[vɯ̽˨˩]' : '„vep“',
+'s=' : 'ꃴ' : '[vv̩ʷ˥]' : '„vut“',
+'' : 'ꃵ' : '[vv̩ʷ˦]' : '„vux“',
+')(=' : 'ꃶ' : '[vv̩ʷ˧]' : '„vu“',
+'-xi' : 'ꃷ' : '[vv̩ʷ˨˩]' : '„vup“',
+'' : 'ꃸ' : '[vv̠̩ʷ˦]' : '„vurx“',
+'d=' : 'ꃹ' : '[vv̠̩ʷ˧]' : '„vur“',
+'luлii жii' : 'ꃺ' : '[vz̩˥]' : '„vyt“',
+'' : 'ꃻ' : '[vz̩˦]' : '„vyx“',
+'uiii' : 'ꃼ' : '[vz̩˧]' : '„vy“',
+'suлi' : 'ꃽ' : '[vz̩˨˩]' : '„vyp“',
+'' : 'ꃾ' : '[vz̠̩˦]' : '„vyrx“',
+'ul=ii' : 'ꃿ' : '[vz̠̩˧]' : '„vyr“',
+'nnl}' : 'ꄀ' : '[tɪ˥]' : '„dit“',
+'' : 'ꄁ' : '[tɪ˦]' : '„dix“',
+'un' : 'ꄂ' : '[tɪ˧]' : '„di“',
+'wnui' : 'ꄃ' : '[tɪ˨˩]' : '„dip“',
+'' : '.' : '[tɛ˥]' : '„diet“',
+'' : 'ꄄ' : '[tɛ˦]' : '„diex“',
+'s(c' : 'ꄅ' : '[tɛ˧]' : '„die“',
+'xn' : 'ꄆ' : '[tɛ˨˩]' : '„diep“',
+'u-ii' : 'ꄇ' : '[ta˥]' : '„dat“',
+'' : 'ꄈ' : '[ta˦]' : '„dax“',
+'xli' : 'ꄉ' : '[ta˧]' : '„da“',
+'xls' : 'ꄊ' : '[ta˨˩]' : '„dap“',
+'' : '.' : '[tɔ˥]' : '„duot“',
+'' : 'ꄋ' : '[tɔ˦]' : '„duox“',
+'nl ill' : 'ꄌ' : '[tɔ˧]' : '„duo“',
+'' : '.' : '[tɔ˨˩]' : '„duop“',
+'i0' : 'ꄍ' : '[tʊ˥]' : '„dot“',
+'' : 'ꄎ' : '[tʊ˦]' : '„dox“',
+'n-' : 'ꄏ' : '[tʊ˧]' : '„do“',
+'s-' : 'ꄐ' : '[tʊ˨˩]' : '„dop“',
+'' : '.' : '[tɯ̽˥]' : '„det“',
+'' : 'ꄑ' : '[tɯ̽˦]' : '„dex“',
+'s-x-' : 'ꄒ' : '[tɯ̽˧]' : '„de“',
+'nlл' : 'ꄓ' : '[tɯ̽˨˩]' : '„dep“',
+'{cl' : 'ꄔ' : '[tv̩ʷ˥]' : '„dut“',
+'' : 'ꄕ' : '[tv̩ʷ˦]' : '„dux“',
+'qi=' : 'ꄖ' : '[tv̩ʷ˧]' : '„du“',
+'oc' : 'ꄗ' : '[tv̩ʷ˨˩]' : '„dup“',
+'' : 'ꄘ' : '[tv̠̩ʷ˦]' : '„durx“',
+'fi' : 'ꄙ' : '[tv̠̩ʷ˧]' : '„dur“',
+'' : '.' : '[tz̩˥]' : '„dyt“',
+'' : '.' : '[tz̩˦]' : '„dyx“',
+'' : '.' : '[tz̩˧]' : '„dy“',
+'' : '.' : '[tz̩˨˩]' : '„dyp“',
+'' : '.' : '[tz̠̩˦]' : '„dyrx“',
+'' : '.' : '[tz̠̩˧]' : '„dyr“',
+'-s-' : 'ꄚ' : '[tʰɪ˥]' : '„tit“',
+'' : 'ꄛ' : '[tʰɪ˦]' : '„tix“',
+'il= li=' : 'ꄜ' : '[tʰɪ˧]' : '„ti“',
+'n-' : 'ꄝ' : '[tʰɪ˨˩]' : '„tip“',
+'' : '.' : '[tʰɛ˥]' : '„tiet“',
+'' : 'ꄞ' : '[tʰɛ˦]' : '„tiex“',
+'s-u us-' : 'ꄟ' : '[tʰɛ˧]' : '„tie“',
+'uлl luл' : 'ꄠ' : '[tʰɛ˨˩]' : '„tiep“',
+'c]' : 'ꄡ' : '[tʰa˥]' : '„tat“',
+'' : 'ꄢ' : '[tʰa˦]' : '„tax“',
+'ii)ii' : 'ꄣ' : '[tʰa˧]' : '„ta“',
+']=-' : 'ꄤ' : '[tʰa˨˩]' : '„tap“',
+'}ii{' : 'ꄥ' : '[tʰɔ˥]' : '„tuot“',
+'' : 'ꄦ' : '[tʰɔ˦]' : '„tuox“',
+'=-n' : 'ꄧ' : '[tʰɔ˧]' : '„tuo“',
+'liiin' : 'ꄨ' : '[tʰɔ˨˩]' : '„tuop“',
+'s=' : 'ꄩ' : '[tʰʊ˥]' : '„tot“',
+'' : 'ꄪ' : '[tʰʊ˦]' : '„tox“',
+'ni=' : 'ꄫ' : '[tʰʊ˧]' : '„to“',
+'{iii}' : 'ꄬ' : '[tʰʊ˨˩]' : '„top“',
+'' : '.' : '[tʰɯ̽˥]' : '„tet“',
+'' : 'ꄭ' : '[tʰɯ̽˦]' : '„tex“',
+'lx-l ж-' : 'ꄮ' : '[tʰɯ̽˧]' : '„te“',
+'fл' : 'ꄯ' : '[tʰɯ̽˨˩]' : '„tep“',
+'0(i' : 'ꄰ' : '[tʰv̩ʷ˥]' : '„tut“',
+'' : 'ꄱ' : '[tʰv̩ʷ˦]' : '„tux“',
+'0' : 'ꄲ' : '[tʰv̩ʷ˧]' : '„tu“',
+'onii' : 'ꄳ' : '[tʰv̩ʷ˨˩]' : '„tup“',
+'' : 'ꄴ' : '[tʰv̠̩ʷ˦]' : '„turx“',
+'ss-ii' : 'ꄵ' : '[tʰv̠̩ʷ˧]' : '„tur“',
+'' : '.' : '[tʰz̩˥]' : '„tyt“',
+'' : '.' : '[tʰz̩˦]' : '„tyx“',
+'' : '.' : '[tʰz̩˧]' : '„ty“',
+'' : '.' : '[tʰz̩˨˩]' : '„typ“',
+'' : '.' : '[tʰz̠̩˦]' : '„tyrx“',
+'' : '.' : '[tʰz̠̩˧]' : '„tyr“',
+'nlii' : 'ꄶ' : '[dɪ˥]' : '„ddit“',
+'' : 'ꄷ' : '[dɪ˦]' : '„ddix“',
+'=s' : 'ꄸ' : '[dɪ˧]' : '„ddi“',
+'nl=' : 'ꄹ' : '[dɪ˨˩]' : '„ddip“',
+'' : '.' : '[dɛ˥]' : '„ddiet“',
+'' : 'ꄺ' : '[dɛ˦]' : '„ddiex“',
+'i-il= нl=' : 'ꄻ' : '[dɛ˧]' : '„ddie“',
+'i-ilл нlл' : 'ꄼ' : '[dɛ˨˩]' : '„ddiep“',
+'-lo- ф' : 'ꄽ' : '[da˥]' : '„ddat“',
+'' : 'ꄾ' : '[da˦]' : '„ddax“',
+'-lxi=' : 'ꄿ' : '[da˧]' : '„dda“',
+'=ln=' : 'ꅀ' : '[da˨˩]' : '„ddap“',
+'' : '.' : '[dɔ˥]' : '„dduot“',
+'' : 'ꅁ' : '[dɔ˦]' : '„dduox“',
+'-i0' : 'ꅂ' : '[dɔ˧]' : '„dduo“',
+'=ix' : 'ꅃ' : '[dɔ˨˩]' : '„dduop“',
+'fuiii' : 'ꅄ' : '[dʊ˥]' : '„ddot“',
+'' : 'ꅅ' : '[dʊ˦]' : '„ddox“',
+'u+iii ᄈᆢ' : 'ꅆ' : '[dʊ˧]' : '„ddo“',
+'n-uiii' : 'ꅇ' : '[dʊ˨˩]' : '„ddop“',
+'' : '.' : '[dɯ̽˥]' : '„ddet“',
+'' : 'ꅈ' : '[dɯ̽˦]' : '„ddex“',
+')(i' : 'ꅉ' : '[dɯ̽˧]' : '„dde“',
+'>-d' : 'ꅊ' : '[dɯ̽˨˩]' : '„ddep“',
+'-x--i' : 'ꅋ' : '[dv̩ʷ˥]' : '„ddut“',
+'' : 'ꅌ' : '[dv̩ʷ˦]' : '„ddux“',
+'uli' : 'ꅍ' : '[dv̩ʷ˧]' : '„ddu“',
+'{li' : 'ꅎ' : '[dv̩ʷ˨˩]' : '„ddup“',
+'' : 'ꅏ' : '[dv̠̩ʷ˦]' : '„ddurx“',
+'ul' : 'ꅐ' : '[dv̠̩ʷ˧]' : '„ddur“',
+'' : '.' : '[dz̩˥]' : '„ddyt“',
+'' : '.' : '[dz̩˦]' : '„ddyx“',
+'' : '.' : '[dz̩˧]' : '„ddy“',
+'' : '.' : '[dz̩˨˩]' : '„ddyp“',
+'' : '.' : '[dz̠̩˦]' : '„ddyrx“',
+'' : '.' : '[dz̠̩˧]' : '„ddyr“',
+'iniii' : 'ꅑ' : '[ⁿdɪ˥]' : '„ndit“',
+'' : 'ꅒ' : '[ⁿdɪ˦]' : '„ndix“',
+'i-n i-li' : 'ꅓ' : '[ⁿdɪ˧]' : '„ndi“',
+'лwi' : 'ꅔ' : '[ⁿdɪ˨˩]' : '„ndip“',
+'' : '.' : '[ⁿdɛ˥]' : '„ndiet“',
+'' : 'ꅕ' : '[ⁿdɛ˦]' : '„ndiex“',
+')s=(' : 'ꅖ' : '[ⁿdɛ˧]' : '„ndie“',
+'' : '.' : '[ⁿdɛ˨˩]' : '„ndiep“',
+'o-n' : 'ꅗ' : '[ⁿda˥]' : '„ndat“',
+'' : 'ꅘ' : '[ⁿda˦]' : '„ndax“',
+'on-' : 'ꅙ' : '[ⁿda˧]' : '„nda“',
+'oll/' : 'ꅚ' : '[ⁿda˨˩]' : '„ndap“',
+'' : '.' : '[ⁿdɔ˥]' : '„nduot“',
+'' : '.' : '[ⁿdɔ˦]' : '„nduox“',
+'' : '.' : '[ⁿdɔ˧]' : '„nduo“',
+'' : '.' : '[ⁿdɔ˨˩]' : '„nduop“',
+'cn-' : 'ꅛ' : '[ⁿdʊ˥]' : '„ndot“',
+'' : 'ꅜ' : '[ⁿdʊ˦]' : '„ndox“',
+'(on' : 'ꅝ' : '[ⁿdʊ˧]' : '„ndo“',
+'(iiin' : 'ꅞ' : '[ⁿdʊ˨˩]' : '„ndop“',
+'' : '.' : '[ⁿdɯ̽˥]' : '„ndet“',
+'' : 'ꅟ' : '[ⁿdɯ̽˦]' : '„ndex“',
+'od' : 'ꅠ' : '[ⁿdɯ̽˧]' : '„nde“',
+'o\s' : 'ꅡ' : '[ⁿdɯ̽˨˩]' : '„ndep“',
+'x-i' : 'ꅢ' : '[ⁿdv̩ʷ˥]' : '„ndut“',
+'' : 'ꅣ' : '[ⁿdv̩ʷ˦]' : '„ndux“',
+'liu l/u' : 'ꅤ' : '[ⁿdv̩ʷ˧]' : '„ndu“',
+'o=l ᄋᆃ' : 'ꅥ' : '[ⁿdv̩ʷ˨˩]' : '„ndup“',
+'' : 'ꅦ' : '[ⁿdv̠̩ʷ˦]' : '„ndurx“',
+'o=li o=ii' : 'ꅧ' : '[ⁿdv̠̩ʷ˧]' : '„ndur“',
+'' : '.' : '[ⁿdz̩˥]' : '„ndyt“',
+'' : '.' : '[ⁿdz̩˦]' : '„ndyx“',
+'' : '.' : '[ⁿdz̩˧]' : '„ndy“',
+'' : '.' : '[ⁿdz̩˨˩]' : '„ndyp“',
+'' : '.' : '[ⁿdz̠̩˦]' : '„ndyrx“',
+'' : '.' : '[ⁿdz̠̩˧]' : '„ndyr“',
+'fc=' : 'ꅨ' : '[n̥ɪ˥]' : '„hnit“',
+'' : 'ꅩ' : '[n̥ɪ˦]' : '„hnix“',
+'f=' : 'ꅪ' : '[n̥ɪ˧]' : '„hni“',
+'fuл ж' : 'ꅫ' : '[n̥ɪ˨˩]' : '„hnip“',
+'fлі fлi' : 'ꅬ' : '[n̥ɛ˥]' : '„hniet“',
+'' : 'ꅭ' : '[n̥ɛ˦]' : '„hniex“',
+'un/' : 'ꅮ' : '[n̥ɛ˧]' : '„hnie“',
+'ilin' : 'ꅯ' : '[n̥ɛ˨˩]' : '„hniep“',
+'n=i' : 'ꅰ' : '[n̥a˥]' : '„hnat“',
+'' : 'ꅱ' : '[n̥a˦]' : '„hnax“',
+'sn ns' : 'ꅲ' : '[n̥a˧]' : '„hna“',
+'-xs' : 'ꅳ' : '[n̥a˨˩]' : '„hnap“',
+'' : '.' : '[n̥ɔ˥]' : '„hnuot“',
+'' : 'ꅴ' : '[n̥ɔ˦]' : '„hnuox“',
+'0llln' : 'ꅵ' : '[n̥ɔ˧]' : '„hnuo“',
+'' : '.' : '[n̥ɔ˨˩]' : '„hnuop“',
+'ooon' : 'ꅶ' : '[n̥ʊ˥]' : '„hnot“',
+'' : 'ꅷ' : '[n̥ʊ˦]' : '„hnox“',
+'' : '.' : '[n̥ʊ˧]' : '„hno“',
+'iiin' : 'ꅸ' : '[n̥ʊ˨˩]' : '„hnop“',
+'' : '.' : '[n̥ɯ̽˥]' : '„hnet“',
+'' : 'ꅹ' : '[n̥ɯ̽˦]' : '„hnex“',
+'suoлs' : 'ꅺ' : '[n̥ɯ̽˧]' : '„hne“',
+')(-ss' : 'ꅻ' : '[n̥ɯ̽˨˩]' : '„hnep“',
+'cccn' : 'ꅼ' : '[n̥v̩ʷ˥]' : '„hnut“',
+'' : '.' : '[n̥v̩ʷ˦]' : '„hnux“',
+'' : '.' : '[n̥v̩ʷ˧]' : '„hnu“',
+'' : '.' : '[n̥v̩ʷ˨˩]' : '„hnup“',
+'' : '.' : '[n̥v̠̩ʷ˦]' : '„hnurx“',
+'' : '.' : '[n̥v̠̩ʷ˧]' : '„hnur“',
+'' : '.' : '[n̥z̩˥]' : '„hnyt“',
+'' : '.' : '[n̥z̩˦]' : '„hnyx“',
+'' : '.' : '[n̥z̩˧]' : '„hny“',
+'' : '.' : '[n̥z̩˨˩]' : '„hnyp“',
+'' : '.' : '[n̥z̠̩˦]' : '„hnyrx“',
+'' : '.' : '[n̥z̠̩˧]' : '„hnyr“',
+':d:' : 'ꅽ' : '[nɪ˥]' : '„nit“',
+'' : 'ꅾ' : '[nɪ˦]' : '„nix“',
+'ii-l-l' : 'ꅿ' : '[nɪ˧]' : '„ni“',
+'d/' : 'ꆀ' : '[nɪ˨˩]' : '„nip“',
+'' : '.' : '[nɛ˥]' : '„niet“',
+'' : 'ꆁ' : '[nɛ˦]' : '„niex“',
+'0s' : 'ꆂ' : '[nɛ˧]' : '„nie“',
+'so/' : 'ꆃ' : '[nɛ˨˩]' : '„niep“',
+'' : '.' : '[na˥]' : '„nat“',
+'' : 'ꆄ' : '[na˦]' : '„nax“',
+'sn-' : 'ꆅ' : '[na˧]' : '„na“',
+'ni= i=n' : 'ꆆ' : '[na˨˩]' : '„nap“',
+'' : '.' : '[nɔ˥]' : '„nuot“',
+'' : 'ꆇ' : '[nɔ˦]' : '„nuox“',
+'s) )s' : 'ꆈ' : '[nɔ˧]' : '„nuo“',
+'l0i' : 'ꆉ' : '[nɔ˨˩]' : '„nuop“',
+'0=l' : 'ꆊ' : '[nʊ˥]' : '„not“',
+'' : 'ꆋ' : '[nʊ˦]' : '„nox“',
+'nл+u л+un' : 'ꆌ' : '[nʊ˧]' : '„no“',
+'uun' : 'ꆍ' : '[nʊ˨˩]' : '„nop“',
+'' : '.' : '[nɯ̽˥]' : '„net“',
+'' : 'ꆎ' : '[nɯ̽˦]' : '„nex“',
+'s= =s' : 'ꆏ' : '[nɯ̽˧]' : '„ne“',
+'n= =n' : 'ꆐ' : '[nɯ̽˨˩]' : '„nep“',
+'sii iis' : 'ꆑ' : '[nv̩ʷ˥]' : '„nut“',
+'' : 'ꆒ' : '[nv̩ʷ˦]' : '„nux“',
+'suuu uuus' : 'ꆓ' : '[nv̩ʷ˧]' : '„nu“',
+'siiu iius' : 'ꆔ' : '[nv̩ʷ˨˩]' : '„nup“',
+'' : 'ꆕ' : '[nv̠̩ʷ˦]' : '„nurx“',
+'sii-\ iis-\' : 'ꆖ' : '[nv̠̩ʷ˧]' : '„nur“',
+'' : '.' : '[nz̩˥]' : '„nyt“',
+'' : '.' : '[nz̩˦]' : '„nyx“',
+'' : '.' : '[nz̩˧]' : '„ny“',
+'' : '.' : '[nz̩˨˩]' : '„nyp“',
+'' : '.' : '[nz̠̩˦]' : '„nyrx“',
+'' : '.' : '[nz̠̩˧]' : '„nyr“',
+'ulnл' : 'ꆗ' : '[l̥ɪ˥]' : '„hlit“',
+'' : 'ꆘ' : '[l̥ɪ˦]' : '„hlix“',
+'ul(л' : 'ꆙ' : '[l̥ɪ˧]' : '„hli“',
+'u0u' : 'ꆚ' : '[l̥ɪ˨˩]' : '„hlip“',
+'' : '.' : '[l̥ɛ˥]' : '„hliet“',
+'' : 'ꆛ' : '[l̥ɛ˦]' : '„hliex“',
+'olnл' : 'ꆜ' : '[l̥ɛ˧]' : '„hlie“',
+'unл' : 'ꆝ' : '[l̥ɛ˨˩]' : '„hliep“',
+'0n' : 'ꆞ' : '[l̥a˥]' : '„hlat“',
+'' : 'ꆟ' : '[l̥a˦]' : '„hlax“',
+'(liii' : 'ꆠ' : '[l̥a˧]' : '„hla“',
+'nu' : 'ꆡ' : '[l̥a˨˩]' : '„hlap“',
+'' : '.' : '[l̥ɔ˥]' : '„hluot“',
+'' : 'ꆢ' : '[l̥ɔ˦]' : '„hluox“',
+')(-i' : 'ꆣ' : '[l̥ɔ˧]' : '„hluo“',
+'u0i' : 'ꆤ' : '[l̥ɔ˨˩]' : '„hluop“',
+'' : '.' : '[l̥ʊ˥]' : '„hlot“',
+'' : 'ꆥ' : '[l̥ʊ˦]' : '„hlox“',
+'ll=' : 'ꆦ' : '[l̥ʊ˧]' : '„hlo“',
+'u0' : 'ꆧ' : '[l̥ʊ˨˩]' : '„hlop“',
+'' : '.' : '[l̥ɯ̽˥]' : '„hlet“',
+'' : 'ꆨ' : '[l̥ɯ̽˦]' : '„hlex“',
+'0>' : 'ꆩ' : '[l̥ɯ̽˧]' : '„hle“',
+'0-' : 'ꆪ' : '[l̥ɯ̽˨˩]' : '„hlep“',
+'n=' : 'ꆫ' : '[l̥v̩ʷ˥]' : '„hlut“',
+'' : 'ꆬ' : '[l̥v̩ʷ˦]' : '„hlux“',
+'cc{' : 'ꆭ' : '[l̥v̩ʷ˧]' : '„hlu“',
+'o{:' : 'ꆮ' : '[l̥v̩ʷ˨˩]' : '„hlup“',
+'' : 'ꆯ' : '[l̥v̠̩ʷ˦]' : '„hlurx“',
+'0/\' : 'ꆰ' : '[l̥v̠̩ʷ˧]' : '„hlur“',
+'unл' : 'ꆱ' : '[l̥z̩˥]' : '„hlyt“',
+'' : 'ꆲ' : '[l̥z̩˦]' : '„hlyx“',
+'uli ul<' : 'ꆳ' : '[l̥z̩˧]' : '„hly“',
+'ss' : 'ꆴ' : '[l̥z̩˨˩]' : '„hlyp“',
+'' : 'ꆵ' : '[l̥z̠̩˦]' : '„hlyrx“',
+'nsi' : 'ꆶ' : '[l̥z̠̩˧]' : '„hlyr“',
+'nni' : 'ꆷ' : '[lɪ˥]' : '„lit“',
+'' : 'ꆸ' : '[lɪ˦]' : '„lix“',
+'li il' : 'ꆹ' : '[lɪ˧]' : '„li“',
+'0-i 0+' : 'ꆺ' : '[lɪ˨˩]' : '„lip“',
+'liii iiil' : 'ꆻ' : '[lɛ˥]' : '„liet“',
+'' : 'ꆼ' : '[lɛ˦]' : '„liex“',
+'di id' : 'ꆽ' : '[lɛ˧]' : '„lie“',
+'ol lo' : 'ꆾ' : '[lɛ˨˩]' : '„liep“',
+'l-l:i н:.' : 'ꆿ' : '[la˥]' : '„lat“',
+'' : 'ꇀ' : '[la˦]' : '„lax“',
+'fl' : 'ꇁ' : '[la˧]' : '„la“',
+'' : 'ꇂ' : '[la˨˩]' : '„lap“',
+'ciii' : 'ꇃ' : '[lɔ˥]' : '„luot“',
+'' : 'ꇄ' : '[lɔ˦]' : '„luox“',
+'fou' : 'ꇅ' : '[lɔ˧]' : '„luo“',
+'uлл' : 'ꇆ' : '[lɔ˨˩]' : '„luop“',
+'uiiij-' : 'ꇇ' : '[lʊ˥]' : '„lot“',
+'' : 'ꇈ' : '[lʊ˦]' : '„lox“',
+'so' : 'ꇉ' : '[lʊ˧]' : '„lo“',
+'лwl= лw=l' : 'ꇊ' : '[lʊ˨˩]' : '„lop“',
+'' : '.' : '[lɯ̽˥]' : '„let“',
+'' : 'ꇋ' : '[lɯ̽˦]' : '„lex“',
+'n(i' : 'ꇌ' : '[lɯ̽˧]' : '„le“',
+'niw' : 'ꇍ' : '[lɯ̽˨˩]' : '„lep“',
+'0iii' : 'ꇎ' : '[lv̩ʷ˥]' : '„lut“',
+'' : 'ꇏ' : '[lv̩ʷ˦]' : '„lux“',
+'wui' : 'ꇐ' : '[lv̩ʷ˧]' : '„lu“',
+'x(i' : 'ꇑ' : '[lv̩ʷ˨˩]' : '„lup“',
+'' : 'ꇒ' : '[lv̠̩ʷ˦]' : '„lurx“',
+'xii' : 'ꇓ' : '[lv̠̩ʷ˧]' : '„lur“',
+'ulsi' : 'ꇔ' : '[lz̩˥]' : '„lyt“',
+'' : 'ꇕ' : '[lz̩˦]' : '„lyx“',
+'nlu' : 'ꇖ' : '[lz̩˧]' : '„ly“',
+'nn' : 'ꇗ' : '[lz̩˨˩]' : '„lyp“',
+'' : 'ꇘ' : '[lz̠̩˦]' : '„lyrx“',
+'s' : 'ꇙ' : '[lz̠̩˧]' : '„lyr“',
+'n-l' : 'ꇚ' : '[kɪ˥]' : '„git“',
+'' : 'ꇛ' : '[kɪ˦]' : '„gix“',
+'ni' : 'ꇜ' : '[kɪ˧]' : '„gi“',
+'n-u' : 'ꇝ' : '[kɪ˨˩]' : '„gip“',
+'л-lu' : 'ꇞ' : '[kɛ˥]' : '„giet“',
+'' : 'ꇟ' : '[kɛ˦]' : '„giex“',
+'uuj' : 'ꇠ' : '[kɛ˧]' : '„gie“',
+'n-iiu' : 'ꇡ' : '[kɛ˨˩]' : '„giep“',
+'uuлл' : 'ꇢ' : '[ka˥]' : '„gat“',
+'' : 'ꇣ' : '[ka˦]' : '„gax“',
+'uл' : 'ꇤ' : '[ka˧]' : '„ga“',
+'0uл' : 'ꇥ' : '[ka˨˩]' : '„gap“',
+'xl(' : 'ꇦ' : '[kɔ˥]' : '„guot“',
+'' : 'ꇧ' : '[kɔ˦]' : '„guox“',
+'xlcc' : 'ꇨ' : '[kɔ˧]' : '„guo“',
+'0ii-i' : 'ꇩ' : '[kɔ˨˩]' : '„guop“',
+'uuuooii' : 'ꇪ' : '[kʊ˥]' : '„got“',
+'' : 'ꇫ' : '[kʊ˦]' : '„gox“',
+'l=/ =l/' : 'ꇬ' : '[kʊ˧]' : '„go“',
+'ii-i' : 'ꇭ' : '[kʊ˨˩]' : '„gop“',
+'n-i' : 'ꇮ' : '[kɯ̽˥]' : '„get“',
+'' : 'ꇯ' : '[kɯ̽˦]' : '„gex“',
+'si' : 'ꇰ' : '[kɯ̽˧]' : '„ge“',
+'ni' : 'ꇱ' : '[kɯ̽˨˩]' : '„gep“',
+')0-ii' : 'ꇲ' : '[kv̩ʷ˥]' : '„gut“',
+'' : 'ꇳ' : '[kv̩ʷ˦]' : '„gux“',
+'u- ㅂ' : 'ꇴ' : '[kv̩ʷ˧]' : '„gu“',
+'0u- ㅂ' : 'ꇵ' : '[kv̩ʷ˨˩]' : '„gup“',
+'' : 'ꇶ' : '[kv̠̩ʷ˦]' : '„gurx“',
+'u-/\' : 'ꇷ' : '[kv̠̩ʷ˧]' : '„gur“',
+'' : '.' : '[kz̩˥]' : '„gyt“',
+'' : '.' : '[kz̩˦]' : '„gyx“',
+'' : '.' : '[kz̩˧]' : '„gy“',
+'' : '.' : '[kz̩˨˩]' : '„gyp“',
+'' : '.' : '[kz̠̩˦]' : '„gyrx“',
+'' : '.' : '[kz̠̩˧]' : '„gyr“',
+'l=-' : 'ꇸ' : '[kʰɪ˥]' : '„kit“',
+'' : 'ꇹ' : '[kʰɪ˦]' : '„kix“',
+'w-' : 'ꇺ' : '[kʰɪ˧]' : '„ki“',
+'-x-ii ᅀᅠᇫ' : 'ꇻ' : '[kʰɪ˨˩]' : '„kip“',
+'' : '.' : '[kʰɛ˥]' : '„kiet“',
+'' : 'ꇼ' : '[kʰɛ˦]' : '„kiex“',
+'nn' : 'ꇽ' : '[kʰɛ˧]' : '„kie“',
+'lllx lжl' : 'ꇾ' : '[kʰɛ˨˩]' : '„kiep“',
+'i-[i' : 'ꇿ' : '[kʰa˥]' : '„kat“',
+'' : 'ꈀ' : '[kʰa˦]' : '„kax“',
+'xl-' : 'ꈁ' : '[kʰa˧]' : '„ka“',
+'in-i' : 'ꈂ' : '[kʰa˨˩]' : '„kap“',
+'' : '.' : '[kʰɔ˥]' : '„kuot“',
+'' : 'ꈃ' : '[kʰɔ˦]' : '„kuox“',
+'iiis\' : 'ꈄ' : '[kʰɔ˧]' : '„kuo“',
+'soл' : 'ꈅ' : '[kʰɔ˨˩]' : '„kuop“',
+'n=-' : 'ꈆ' : '[kʰʊ˥]' : '„kot“',
+'' : 'ꈇ' : '[kʰʊ˦]' : '„kox“',
+'s=-\' : 'ꈈ' : '[kʰʊ˧]' : '„ko“',
+'fc' : 'ꈉ' : '[kʰʊ˨˩]' : '„kop“',
+'uwu' : 'ꈊ' : '[kʰɯ̽˥]' : '„ket“',
+'' : 'ꈋ' : '[kʰɯ̽˦]' : '„kex“',
+'iii' : 'ꈌ' : '[kʰɯ̽˧]' : '„ke“',
+'uiii' : 'ꈍ' : '[kʰɯ̽˨˩]' : '„kep“',
+'ul-' : 'ꈎ' : '[kʰv̩ʷ˥]' : '„kut“',
+'' : 'ꈏ' : '[kʰv̩ʷ˦]' : '„kux“',
+'nil' : 'ꈐ' : '[kʰv̩ʷ˧]' : '„ku“',
+'лn' : 'ꈑ' : '[kʰv̩ʷ˨˩]' : '„kup“',
+'' : 'ꈒ' : '[kʰv̠̩ʷ˦]' : '„kurx“',
+'s-l' : 'ꈓ' : '[kʰv̠̩ʷ˧]' : '„kur“',
+'' : '.' : '[kʰz̩˥]' : '„kyt“',
+'' : '.' : '[kʰz̩˦]' : '„kyx“',
+'' : '.' : '[kʰz̩˧]' : '„ky“',
+'' : '.' : '[kʰz̩˨˩]' : '„kyp“',
+'' : '.' : '[kʰz̠̩˦]' : '„kyrx“',
+'' : '.' : '[kʰz̠̩˧]' : '„kyr“',
+'{}i 8i' : 'ꈔ' : '[ɡɪ˥]' : '„ggit“',
+'' : 'ꈕ' : '[ɡɪ˦]' : '„ggix“',
+')(l' : 'ꈖ' : '[ɡɪ˧]' : '„ggi“',
+'' : '.' : '[ɡɪ˨˩]' : '„ggip“',
+'' : '.' : '[ɡɛ˥]' : '„ggiet“',
+'' : 'ꈗ' : '[ɡɛ˦]' : '„ggiex“',
+'8f' : 'ꈘ' : '[ɡɛ˧]' : '„ggie“',
+'n\n' : 'ꈙ' : '[ɡɛ˨˩]' : '„ggiep“',
+'n-l' : 'ꈚ' : '[ɡa˥]' : '„ggat“',
+'' : 'ꈛ' : '[ɡa˦]' : '„ggax“',
+'s=l' : 'ꈜ' : '[ɡa˧]' : '„gga“',
+'inc' : 'ꈝ' : '[ɡa˨˩]' : '„ggap“',
+'ilл' : 'ꈞ' : '[ɡɔ˥]' : '„gguot“',
+'' : 'ꈟ' : '[ɡɔ˦]' : '„gguox“',
+'uл vл' : 'ꈠ' : '[ɡɔ˧]' : '„gguo“',
+'oil=' : 'ꈡ' : '[ɡɔ˨˩]' : '„gguop“',
+'sn' : 'ꈢ' : '[ɡʊ˥]' : '„ggot“',
+'' : 'ꈣ' : '[ɡʊ˦]' : '„ggox“',
+'n il' : 'ꈤ' : '[ɡʊ˧]' : '„ggo“',
+'in' : 'ꈥ' : '[ɡʊ˨˩]' : '„ggop“',
+'sii-ii' : 'ꈦ' : '[ɡɯ̽˥]' : '„gget“',
+'' : 'ꈧ' : '[ɡɯ̽˦]' : '„ggex“',
+'liiil l:il' : 'ꈨ' : '[ɡɯ̽˧]' : '„gge“',
+'so-:' : 'ꈩ' : '[ɡɯ̽˨˩]' : '„ggep“',
+'' : 'ꈪ' : '[ɡv̩ʷ˥]' : '„ggut“',
+'xixi' : 'ꈫ' : '[ɡv̩ʷ˦]' : '„ggux“',
+'xi+' : 'ꈬ' : '[ɡv̩ʷ˧]' : '„ggu“',
+'' : 'ꈭ' : '[ɡv̩ʷ˨˩]' : '„ggup“',
+'' : 'ꈮ' : '[ɡv̠̩ʷ˦]' : '„ggurx“',
+'oo ᄋᅠᆼ' : 'ꈯ' : '[ɡv̠̩ʷ˧]' : '„ggur“',
+'' : '.' : '[ɡz̩˥]' : '„ggyt“',
+'' : '.' : '[ɡz̩˦]' : '„ggyx“',
+'' : '.' : '[ɡz̩˧]' : '„ggy“',
+'' : '.' : '[ɡz̩˨˩]' : '„ggyp“',
+'' : '.' : '[ɡz̠̩˦]' : '„ggyrx“',
+'' : '.' : '[ɡz̠̩˧]' : '„ggyr“',
+'' : '.' : '[ᵑɡɪ˥]' : '„mgit“',
+'' : '.' : '[ᵑɡɪ˦]' : '„mgix“',
+'' : '.' : '[ᵑɡɪ˧]' : '„mgi“',
+'' : '.' : '[ᵑɡɪ˨˩]' : '„mgip“',
+'' : '.' : '[ᵑɡɛ˥]' : '„mgiet“',
+'' : 'ꈰ' : '[ᵑɡɛ˦]' : '„mgiex“',
+'{ff' : 'ꈱ' : '[ᵑɡɛ˧]' : '„mgie“',
+'' : '.' : '[ᵑɡɛ˨˩]' : '„mgiep“',
+'0-/' : 'ꈲ' : '[ᵑɡa˥]' : '„mgat“',
+'' : 'ꈳ' : '[ᵑɡa˦]' : '„mgax“',
+'f-if ftf' : 'ꈴ' : '[ᵑɡa˧]' : '„mga“',
+'nc' : 'ꈵ' : '[ᵑɡa˨˩]' : '„mgap“',
+'' : '.' : '[ᵑɡɔ˥]' : '„mguot“',
+'' : 'ꈶ' : '[ᵑɡɔ˦]' : '„mguox“',
+'oloii looii ф:ф' : 'ꈷ' : '[ᵑɡɔ˧]' : '„mguo“',
+'oiл' : 'ꈸ' : '[ᵑɡɔ˨˩]' : '„mguop“',
+'o+iл' : 'ꈹ' : '[ᵑɡʊ˥]' : '„mgot“',
+'' : 'ꈺ' : '[ᵑɡʊ˦]' : '„mgox“',
+'onл' : 'ꈻ' : '[ᵑɡʊ˧]' : '„mgo“',
+'c{-' : 'ꈼ' : '[ᵑɡʊ˨˩]' : '„mgop“',
+'' : '.' : '[ᵑɡɯ̽˥]' : '„mget“',
+'' : 'ꈽ' : '[ᵑɡɯ̽˦]' : '„mgex“',
+'ccciii cicici c{i:' : 'ꈾ' : '[ᵑɡɯ̽˧]' : '„mge“',
+'0(-' : 'ꈿ' : '[ᵑɡɯ̽˨˩]' : '„mgep“',
+'uuu\/\/' : 'ꉀ' : '[ᵑɡv̩ʷ˥]' : '„mgut“',
+'' : 'ꉁ' : '[ᵑɡv̩ʷ˦]' : '„mgux“',
+'(\-/' : 'ꉂ' : '[ᵑɡv̩ʷ˧]' : '„mgu“',
+'uj=' : 'ꉃ' : '[ᵑɡv̩ʷ˨˩]' : '„mgup“',
+'' : 'ꉄ' : '[ᵑɡv̠̩ʷ˦]' : '„mgurx“',
+'uи' : 'ꉅ' : '[ᵑɡv̠̩ʷ˧]' : '„mgur“',
+'' : '.' : '[ᵑɡz̩˥]' : '„mgyt“',
+'' : '.' : '[ᵑɡz̩˦]' : '„mgyx“',
+'' : '.' : '[ᵑɡz̩˧]' : '„mgy“',
+'' : '.' : '[ᵑɡz̩˨˩]' : '„mgyp“',
+'' : '.' : '[ᵑɡz̠̩˦]' : '„mgyrx“',
+'' : '.' : '[ᵑɡz̠̩˧]' : '„mgyr“',
+'nn' : 'ꉆ' : '[hɪ˥]' : '„hxit“',
+'' : 'ꉇ' : '[hɪ˦]' : '„hxix“',
+'lxl:' : 'ꉈ' : '[hɪ˧]' : '„hxi“',
+'-l{' : 'ꉉ' : '[hɪ˨˩]' : '„hxip“',
+'ii-l' : 'ꉊ' : '[hɛ˥]' : '„hxiet“',
+'' : 'ꉋ' : '[hɛ˦]' : '„hxiex“',
+'nc' : 'ꉌ' : '[hɛ˧]' : '„hxie“',
+'0-:' : 'ꉍ' : '[hɛ˨˩]' : '„hxiep“',
+'(\d' : 'ꉎ' : '[ha˥]' : '„hxat“',
+'' : 'ꉏ' : '[ha˦]' : '„hxax“',
+'(-s' : 'ꉐ' : '[ha˧]' : '„hxa“',
+'(-:s' : 'ꉑ' : '[ha˨˩]' : '„hxap“',
+'uuu' : 'ꉒ' : '[hɔ˥]' : '„hxuot“',
+'' : 'ꉓ' : '[hɔ˦]' : '„hxuox“',
+'(' : 'ꉔ' : '[hɔ˧]' : '„hxuo“',
+'uuo' : 'ꉕ' : '[hɔ˨˩]' : '„hxuop“',
+'s]' : 'ꉖ' : '[hʊ˥]' : '„hxot“',
+'' : 'ꉗ' : '[hʊ˦]' : '„hxox“',
+'-s' : 'ꉘ' : '[hʊ˧]' : '„hxo“',
+'lxl' : 'ꉙ' : '[hʊ˨˩]' : '„hxop“',
+'' : '.' : '[hɯ̽˥]' : '„hxet“',
+'' : 'ꉚ' : '[hɯ̽˦]' : '„hxex“',
+'uloл' : 'ꉛ' : '[hɯ̽˧]' : '„hxe“',
+'<<l' : 'ꉜ' : '[hɯ̽˨˩]' : '„hxep“',
+'' : '.' : '[hv̩ʷ˥]' : '„hxut“',
+'' : '.' : '[hv̩ʷ˦]' : '„hxux“',
+'' : '.' : '[hv̩ʷ˧]' : '„hxu“',
+'' : '.' : '[hv̩ʷ˨˩]' : '„hxup“',
+'' : '.' : '[hv̠̩ʷ˦]' : '„hxurx“',
+'' : '.' : '[hv̠̩ʷ˧]' : '„hxur“',
+'' : '.' : '[hz̩˥]' : '„hxyt“',
+'' : '.' : '[hz̩˦]' : '„hxyx“',
+'' : '.' : '[hz̩˧]' : '„hxy“',
+'' : '.' : '[hz̩˨˩]' : '„hxyp“',
+'' : '.' : '[hz̠̩˦]' : '„hxyrx“',
+'' : '.' : '[hz̠̩˧]' : '„hxyr“',
+'' : '.' : '[ŋɪ˥]' : '„ngit“',
+'' : '.' : '[ŋɪ˦]' : '„ngix“',
+'' : '.' : '[ŋɪ˧]' : '„ngi“',
+'' : '.' : '[ŋɪ˨˩]' : '„ngip“',
+'' : '.' : '[ŋɛ˥]' : '„ngiet“',
+'' : 'ꉝ' : '[ŋɛ˦]' : '„ngiex“',
+'swii' : 'ꉞ' : '[ŋɛ˧]' : '„ngie“',
+'s++' : 'ꉟ' : '[ŋɛ˨˩]' : '„ngiep“',
+'u-ㅂ' : 'ꉠ' : '[ŋa˥]' : '„ngat“',
+'' : 'ꉡ' : '[ŋa˦]' : '„ngax“',
+'nn' : 'ꉢ' : '[ŋa˧]' : '„nga“',
+'+l)' : 'ꉣ' : '[ŋa˨˩]' : '„ngap“',
+'лxu' : 'ꉤ' : '[ŋɔ˥]' : '„nguot“',
+'' : 'ꉥ' : '[ŋɔ˦]' : '„nguox“',
+'л-xi' : 'ꉦ' : '[ŋɔ˧]' : '„nguo“',
+'' : '.' : '[ŋɔ˨˩]' : '„nguop“',
+')(' : 'ꉧ' : '[ŋʊ˥]' : '„ngot“',
+'' : 'ꉨ' : '[ŋʊ˦]' : '„ngox“',
+'лоi' : 'ꉩ' : '[ŋʊ˧]' : '„ngo“',
+'jl/)' : 'ꉪ' : '[ŋʊ˨˩]' : '„ngop“',
+'' : '.' : '[ŋɯ̽˥]' : '„nget“',
+'' : 'ꉫ' : '[ŋɯ̽˦]' : '„ngex“',
+'+l' : 'ꉬ' : '[ŋɯ̽˧]' : '„nge“',
+'0=-o' : 'ꉭ' : '[ŋɯ̽˨˩]' : '„ngep“',
+'' : '.' : '[ŋv̩ʷ˥]' : '„ngut“',
+'' : '.' : '[ŋv̩ʷ˦]' : '„ngux“',
+'' : '.' : '[ŋv̩ʷ˧]' : '„ngu“',
+'' : '.' : '[ŋv̩ʷ˨˩]' : '„ngup“',
+'' : '.' : '[ŋv̠̩ʷ˦]' : '„ngurx“',
+'' : '.' : '[ŋv̠̩ʷ˧]' : '„ngur“',
+'' : '.' : '[ŋz̩˥]' : '„ngyt“',
+'' : '.' : '[ŋz̩˦]' : '„ngyx“',
+'' : '.' : '[ŋz̩˧]' : '„ngy“',
+'' : '.' : '[ŋz̩˨˩]' : '„ngyp“',
+'' : '.' : '[ŋz̠̩˦]' : '„ngyrx“',
+'' : '.' : '[ŋz̠̩˧]' : '„ngyr“',
+'{f' : 'ꉮ' : '[xɪ˥]' : '„hit“',
+'' : '.' : '[xɪ˦]' : '„hix“',
+'' : '.' : '[xɪ˧]' : '„hi“',
+'' : '.' : '[xɪ˨˩]' : '„hip“',
+'' : '.' : '[xɛ˥]' : '„hiet“',
+'' : 'ꉯ' : '[xɛ˦]' : '„hiex“',
+'{s' : 'ꉰ' : '[xɛ˧]' : '„hie“',
+'' : '.' : '[xɛ˨˩]' : '„hiep“',
+'' : 'ꉱ' : '[xa˥]' : '„hat“',
+'' : 'ꉲ' : '[xa˦]' : '„hax“',
+'o+nлi' : 'ꉳ' : '[xa˧]' : '„ha“',
+'onлi' : 'ꉴ' : '[xa˨˩]' : '„hap“',
+'of=' : 'ꉵ' : '[xɔ˥]' : '„huot“',
+'' : 'ꉶ' : '[xɔ˦]' : '„huox“',
+'o>f' : 'ꉷ' : '[xɔ˧]' : '„huo“',
+')olл' : 'ꉸ' : '[xɔ˨˩]' : '„huop“',
+'{c' : 'ꉹ' : '[xʊ˥]' : '„hot“',
+'' : 'ꉺ' : '[xʊ˦]' : '„hox“',
+'0о 0o' : 'ꉻ' : '[xʊ˧]' : '„ho“',
+'хо xo' : 'ꉼ' : '[xʊ˨˩]' : '„hop“',
+'' : '.' : '[xɯ̽˥]' : '„het“',
+'' : 'ꉽ' : '[xɯ̽˦]' : '„hex“',
+'fлf' : 'ꉾ' : '[xɯ̽˧]' : '„he“',
+'0=лi' : 'ꉿ' : '[xɯ̽˨˩]' : '„hep“',
+'' : '.' : '[xv̩ʷ˥]' : '„hut“',
+'' : '.' : '[xv̩ʷ˦]' : '„hux“',
+'' : '.' : '[xv̩ʷ˧]' : '„hu“',
+'' : '.' : '[xv̩ʷ˨˩]' : '„hup“',
+'' : '.' : '[xv̠̩ʷ˦]' : '„hurx“',
+'' : '.' : '[xv̠̩ʷ˧]' : '„hur“',
+'' : '.' : '[xz̩˥]' : '„hyt“',
+'' : '.' : '[xz̩˦]' : '„hyx“',
+'' : '.' : '[xz̩˧]' : '„hy“',
+'' : '.' : '[xz̩˨˩]' : '„hyp“',
+'' : '.' : '[xz̠̩˦]' : '„hyrx“',
+'' : '.' : '[xz̠̩˧]' : '„hyr“',
+'' : '.' : '[ɣɪ˥]' : '„wit“',
+'' : '.' : '[ɣɪ˦]' : '„wix“',
+'' : '.' : '[ɣɪ˧]' : '„wi“',
+'' : '.' : '[ɣɪ˨˩]' : '„wip“',
+'' : '.' : '[ɣɛ˥]' : '„wiet“',
+'' : '.' : '[ɣɛ˦]' : '„wiex“',
+'' : '.' : '[ɣɛ˧]' : '„wie“',
+'' : '.' : '[ɣɛ˨˩]' : '„wiep“',
+'uni' : 'ꊀ' : '[ɣa˥]' : '„wat“',
+'' : 'ꊁ' : '[ɣa˦]' : '„wax“',
+'n=' : 'ꊂ' : '[ɣa˧]' : '„wa“',
+'nii' : 'ꊃ' : '[ɣa˨˩]' : '„wap“',
+'' : '.' : '[ɣɔ˥]' : '„wuot“',
+'' : 'ꊄ' : '[ɣɔ˦]' : '„wuox“',
+')(\i' : 'ꊅ' : '[ɣɔ˧]' : '„wuo“',
+'f)-л' : 'ꊆ' : '[ɣɔ˨˩]' : '„wuop“',
+'' : '.' : '[ɣʊ˥]' : '„wot“',
+'' : 'ꊇ' : '[ɣʊ˦]' : '„wox“',
+'g=' : 'ꊈ' : '[ɣʊ˧]' : '„wo“',
+'x\i' : 'ꊉ' : '[ɣʊ˨˩]' : '„wop“',
+'' : '.' : '[ɣɯ̽˥]' : '„wet“',
+'' : 'ꊊ' : '[ɣɯ̽˦]' : '„wex“',
+'=-fл' : 'ꊋ' : '[ɣɯ̽˧]' : '„we“',
+'fni' : 'ꊌ' : '[ɣɯ̽˨˩]' : '„wep“',
+'' : '.' : '[ɣv̩ʷ˥]' : '„wut“',
+'' : '.' : '[ɣv̩ʷ˦]' : '„wux“',
+'' : '.' : '[ɣv̩ʷ˧]' : '„wu“',
+'' : '.' : '[ɣv̩ʷ˨˩]' : '„wup“',
+'' : '.' : '[ɣv̠̩ʷ˦]' : '„wurx“',
+'' : '.' : '[ɣv̠̩ʷ˧]' : '„wur“',
+'' : '.' : '[ɣz̩˥]' : '„wyt“',
+'' : '.' : '[ɣz̩˦]' : '„wyx“',
+'' : '.' : '[ɣz̩˧]' : '„wy“',
+'' : '.' : '[ɣz̩˨˩]' : '„wyp“',
+'' : '.' : '[ɣz̠̩˦]' : '„wyrx“',
+'' : '.' : '[ɣz̠̩˧]' : '„wyr“',
+'ulii' : 'ꊍ' : '[tsɪ˥]' : '„zit“',
+'' : 'ꊎ' : '[tsɪ˦]' : '„zix“',
+'uwлл' : 'ꊏ' : '[tsɪ˧]' : '„zi“',
+'ci ㅌ' : 'ꊐ' : '[tsɪ˨˩]' : '„zip“',
+'' : '.' : '[tsɛ˥]' : '„ziet“',
+'' : 'ꊑ' : '[tsɛ˦]' : '„ziex“',
+'ii-l--' : 'ꊒ' : '[tsɛ˧]' : '„zie“',
+'iif-' : 'ꊓ' : '[tsɛ˨˩]' : '„ziep“',
+'n><ii' : 'ꊔ' : '[tsa˥]' : '„zat“',
+'' : 'ꊕ' : '[tsa˦]' : '„zax“',
+'({i' : 'ꊖ' : '[tsa˧]' : '„za“',
+'uw--' : 'ꊗ' : '[tsa˨˩]' : '„zap“',
+'' : '.' : '[tsɔ˥]' : '„zuot“',
+'' : 'ꊘ' : '[tsɔ˦]' : '„zuox“',
+'0=' : 'ꊙ' : '[tsɔ˧]' : '„zuo“',
+'lo=' : 'ꊚ' : '[tsɔ˨˩]' : '„zuop“',
+'ᅀᅠᇫ' : 'ꊛ' : '[tsʊ˥]' : '„zot“',
+'' : 'ꊜ' : '[tsʊ˦]' : '„zox“',
+'n/\n n<n' : 'ꊝ' : '[tsʊ˧]' : '„zo“',
+'ooo' : 'ꊞ' : '[tsʊ˨˩]' : '„zop“',
+'' : '.' : '[tsɯ̽˥]' : '„zet“',
+'' : 'ꊟ' : '[tsɯ̽˦]' : '„zex“',
+'fi=i fii=' : 'ꊠ' : '[tsɯ̽˧]' : '„ze“',
+'n-x' : 'ꊡ' : '[tsɯ̽˨˩]' : '„zep“',
+'0=' : 'ꊢ' : '[tsv̩ʷ˥]' : '„zut“',
+'' : 'ꊣ' : '[tsv̩ʷ˦]' : '„zux“',
+'=i=i' : 'ꊤ' : '[tsv̩ʷ˧]' : '„zu“',
+'лiлi' : 'ꊥ' : '[tsv̩ʷ˨˩]' : '„zup“',
+'' : 'ꊦ' : '[tsv̠̩ʷ˦]' : '„zurx“',
+'xlii' : 'ꊧ' : '[tsv̠̩ʷ˧]' : '„zur“',
+'nxx жж' : 'ꊨ' : '[tsz̩˥]' : '„zyt“',
+'' : 'ꊩ' : '[tsz̩˦]' : '„zyx“',
+'xu' : 'ꊪ' : '[tsz̩˧]' : '„zy“',
+'iii{' : 'ꊫ' : '[tsz̩˨˩]' : '„zyp“',
+'' : 'ꊬ' : '[tsz̠̩˦]' : '„zyrx“',
+'iii{c' : 'ꊭ' : '[tsz̠̩˧]' : '„zyr“',
+'ffi' : 'ꊮ' : '[tsʰɪ˥]' : '„cit“',
+'' : 'ꊯ' : '[tsʰɪ˦]' : '„cix“',
+'f' : 'ꊰ' : '[tsʰɪ˧]' : '„ci“',
+'-x- ᅀᅠᇫ' : 'ꊱ' : '[tsʰɪ˨˩]' : '„cip“',
+'sfs ssf' : 'ꊲ' : '[tsʰɛ˥]' : '„ciet“',
+'' : 'ꊳ' : '[tsʰɛ˦]' : '„ciex“',
+'0i' : 'ꊴ' : '[tsʰɛ˧]' : '„cie“',
+'fo-' : 'ꊵ' : '[tsʰɛ˨˩]' : '„ciep“',
+'0=i' : 'ꊶ' : '[tsʰa˥]' : '„cat“',
+'' : 'ꊷ' : '[tsʰa˦]' : '„cax“',
+'0s' : 'ꊸ' : '[tsʰa˧]' : '„ca“',
+'nsi' : 'ꊹ' : '[tsʰa˨˩]' : '„cap“',
+'' : '.' : '[tsʰɔ˥]' : '„cuot“',
+'' : 'ꊺ' : '[tsʰɔ˦]' : '„cuox“',
+'sz' : 'ꊻ' : '[tsʰɔ˧]' : '„cuo“',
+'xi' : 'ꊼ' : '[tsʰɔ˨˩]' : '„cuop“',
+'usi' : 'ꊽ' : '[tsʰʊ˥]' : '„cot“',
+'' : 'ꊾ' : '[tsʰʊ˦]' : '„cox“',
+'0sl' : 'ꊿ' : '[tsʰʊ˧]' : '„co“',
+'0-l ꙕ' : 'ꋀ' : '[tsʰʊ˨˩]' : '„cop“',
+'' : '.' : '[tsʰɯ̽˥]' : '„cet“',
+'' : 'ꋁ' : '[tsʰɯ̽˦]' : '„cex“',
+'0}' : 'ꋂ' : '[tsʰɯ̽˧]' : '„ce“',
+'wiiw' : 'ꋃ' : '[tsʰɯ̽˨˩]' : '„cep“',
+'{0l' : 'ꋄ' : '[tsʰv̩ʷ˥]' : '„cut“',
+'' : 'ꋅ' : '[tsʰv̩ʷ˦]' : '„cux“',
+'xlii' : 'ꋆ' : '[tsʰv̩ʷ˧]' : '„cu“',
+'\-n' : 'ꋇ' : '[tsʰv̩ʷ˨˩]' : '„cup“',
+'' : 'ꋈ' : '[tsʰv̠̩ʷ˦]' : '„curx“',
+'0l 0-l' : 'ꋉ' : '[tsʰv̠̩ʷ˧]' : '„cur“',
+'l\\l' : 'ꋊ' : '[tsʰz̩˥]' : '„cyt“',
+'' : 'ꋋ' : '[tsʰz̩˦]' : '„cyx“',
+'xi' : 'ꋌ' : '[tsʰz̩˧]' : '„cy“',
+'s' : 'ꋍ' : '[tsʰz̩˨˩]' : '„cyp“',
+'' : 'ꋎ' : '[tsʰz̠̩˦]' : '„cyrx“',
+'x+' : 'ꋏ' : '[tsʰz̠̩˧]' : '„cyr“',
+'nl-l nн' : 'ꋐ' : '[dzɪ˥]' : '„zzit“',
+'' : 'ꋑ' : '[dzɪ˦]' : '„zzix“',
+'=d' : 'ꋒ' : '[dzɪ˧]' : '„zzi“',
+'n::' : 'ꋓ' : '[dzɪ˨˩]' : '„zzip“',
+'-l\\\\\\' : 'ꋔ' : '[dzɛ˥]' : '„zziet“',
+'' : 'ꋕ' : '[dzɛ˦]' : '„zziex“',
+'л-lii' : 'ꋖ' : '[dzɛ˧]' : '„zzie“',
+'niii' : 'ꋗ' : '[dzɛ˨˩]' : '„zziep“',
+'-l-xi-i' : 'ꋘ' : '[dza˥]' : '„zzat“',
+'' : 'ꋙ' : '[dza˦]' : '„zzax“',
+'x::' : 'ꋚ' : '[dza˧]' : '„zza“',
+'xii-' : 'ꋛ' : '[dza˨˩]' : '„zzap“',
+'' : '.' : '[dzɔ˥]' : '„zzuot“',
+'' : '.' : '[dzɔ˦]' : '„zzuox“',
+'' : '.' : '[dzɔ˧]' : '„zzuo“',
+'' : '.' : '[dzɔ˨˩]' : '„zzuop“',
+'' : '.' : '[dzʊ˥]' : '„zzot“',
+'' : 'ꋜ' : '[dzʊ˦]' : '„zzox“',
+'no= n=o' : 'ꋝ' : '[dzʊ˧]' : '„zzo“',
+'u+л' : 'ꋞ' : '[dzʊ˨˩]' : '„zzop“',
+'' : '.' : '[dzɯ̽˥]' : '„zzet“',
+'' : 'ꋟ' : '[dzɯ̽˦]' : '„zzex“',
+'o=u' : 'ꋠ' : '[dzɯ̽˧]' : '„zze“',
+'{li' : 'ꋡ' : '[dzɯ̽˨˩]' : '„zzep“',
+'' : '.' : '[dzv̩ʷ˥]' : '„zzut“',
+'' : 'ꋢ' : '[dzv̩ʷ˦]' : '„zzux“',
+'iou fou' : 'ꋣ' : '[dzv̩ʷ˧]' : '„zzu“',
+'(s-ii' : 'ꋤ' : '[dzv̩ʷ˨˩]' : '„zzup“',
+'' : 'ꋥ' : '[dzv̠̩ʷ˦]' : '„zzurx“',
+'f-ii' : 'ꋦ' : '[dzv̠̩ʷ˧]' : '„zzur“',
+'/\/\/\ ᄉᅠᆺ' : 'ꋧ' : '[dzz̩˥]' : '„zzyt“',
+'' : 'ꋨ' : '[dzz̩˦]' : '„zzyx“',
+'nxi' : 'ꋩ' : '[dzz̩˧]' : '„zzy“',
+'cl/i я' : 'ꋪ' : '[dzz̩˨˩]' : '„zzyp“',
+'' : 'ꋫ' : '[dzz̠̩˦]' : '„zzyrx“',
+'лi-' : 'ꋬ' : '[dzz̠̩˧]' : '„zzyr“',
+'-si' : 'ꋭ' : '[ⁿdzɪ˥]' : '„nzit“',
+'' : 'ꋮ' : '[ⁿdzɪ˦]' : '„nzix“',
+'ii-ii' : 'ꋯ' : '[ⁿdzɪ˧]' : '„nzi“',
+'iil}' : 'ꋰ' : '[ⁿdzɪ˨˩]' : '„nzip“',
+'' : '.' : '[ⁿdzɛ˥]' : '„nziet“',
+'' : 'ꋱ' : '[ⁿdzɛ˦]' : '„nziex“',
+'u-:}' : 'ꋲ' : '[ⁿdzɛ˧]' : '„nzie“',
+'u}' : 'ꋳ' : '[ⁿdzɛ˨˩]' : '„nziep“',
+'+s' : 'ꋴ' : '[ⁿdza˥]' : '„nzat“',
+'' : 'ꋵ' : '[ⁿdza˦]' : '„nzax“',
+'+s-' : 'ꋶ' : '[ⁿdza˧]' : '„nza“',
+'{f::' : 'ꋷ' : '[ⁿdza˨˩]' : '„nzap“',
+'' : '.' : '[ⁿdzɔ˥]' : '„nzuot“',
+'' : 'ꋸ' : '[ⁿdzɔ˦]' : '„nzuox“',
+'uwxi' : 'ꋹ' : '[ⁿdzɔ˧]' : '„nzuo“',
+'' : '.' : '[ⁿdzɔ˨˩]' : '„nzuop“',
+'' : '.' : '[ⁿdzʊ˥]' : '„nzot“',
+'' : 'ꋺ' : '[ⁿdzʊ˦]' : '„nzox“',
+'' : '.' : '[ⁿdzʊ˧]' : '„nzo“',
+'no' : 'ꋻ' : '[ⁿdzʊ˨˩]' : '„nzop“',
+'' : '.' : '[ⁿdzɯ̽˥]' : '„nzet“',
+'' : 'ꋼ' : '[ⁿdzɯ̽˦]' : '„nzex“',
+'+fi' : 'ꋽ' : '[ⁿdzɯ̽˧]' : '„nze“',
+'' : '.' : '[ⁿdzɯ̽˨˩]' : '„nzep“',
+'' : '.' : '[ⁿdzv̩ʷ˥]' : '„nzut“',
+'' : 'ꋾ' : '[ⁿdzv̩ʷ˦]' : '„nzux“',
+'+w+' : 'ꋿ' : '[ⁿdzv̩ʷ˧]' : '„nzu“',
+'+w=i' : 'ꌀ' : '[ⁿdzv̩ʷ˨˩]' : '„nzup“',
+'' : 'ꌁ' : '[ⁿdzv̠̩ʷ˦]' : '„nzurx“',
+'u-i' : 'ꌂ' : '[ⁿdzv̠̩ʷ˧]' : '„nzur“',
+'cc{l' : 'ꌃ' : '[ⁿdzz̩˥]' : '„nzyt“',
+'' : 'ꌄ' : '[ⁿdzz̩˦]' : '„nzyx“',
+'l{' : 'ꌅ' : '[ⁿdzz̩˧]' : '„nzy“',
+'0=ii 0#' : 'ꌆ' : '[ⁿdzz̩˨˩]' : '„nzyp“',
+'' : 'ꌇ' : '[ⁿdzz̠̩˦]' : '„nzyrx“',
+'u:i' : 'ꌈ' : '[ⁿdzz̠̩˧]' : '„nzyr“',
+'' : 'ꌉ' : '[sɪ˥]' : '„sit“',
+'' : 'ꌊ' : '[sɪ˦]' : '„six“',
+'o=лi' : 'ꌋ' : '[sɪ˧]' : '„si“',
+':f' : 'ꌌ' : '[sɪ˨˩]' : '„sip“',
+'' : '.' : '[sɛ˥]' : '„siet“',
+'' : 'ꌍ' : '[sɛ˦]' : '„siex“',
+'ujc' : 'ꌎ' : '[sɛ˧]' : '„sie“',
+'uo' : 'ꌏ' : '[sɛ˨˩]' : '„siep“',
+'ilcc' : 'ꌐ' : '[sa˥]' : '„sat“',
+'' : 'ꌑ' : '[sa˦]' : '„sax“',
+'il=' : 'ꌒ' : '[sa˧]' : '„sa“',
+'c-' : 'ꌓ' : '[sa˨˩]' : '„sap“',
+'' : '.' : '[sɔ˥]' : '„suot“',
+'' : 'ꌔ' : '[sɔ˦]' : '„suox“',
+'fii' : 'ꌕ' : '[sɔ˧]' : '„suo“',
+'fx' : 'ꌖ' : '[sɔ˨˩]' : '„suop“',
+'s:' : 'ꌗ' : '[sʊ˥]' : '„sot“',
+'' : 'ꌘ' : '[sʊ˦]' : '„sox“',
+'=s=' : 'ꌙ' : '[sʊ˧]' : '„so“',
+'s:: siiii' : 'ꌚ' : '[sʊ˨˩]' : '„sop“',
+'' : '.' : '[sɯ̽˥]' : '„set“',
+'' : 'ꌛ' : '[sɯ̽˦]' : '„sex“',
+':cf' : 'ꌜ' : '[sɯ̽˧]' : '„se“',
+':n: ' : 'ꌝ' : '[sɯ̽˨˩]' : '„sep“',
+'uwл' : 'ꌞ' : '[sv̩ʷ˥]' : '„sut“',
+'' : 'ꌟ' : '[sv̩ʷ˦]' : '„sux“',
+'l-:' : 'ꌠ' : '[sv̩ʷ˧]' : '„su“',
+'-0' : 'ꌡ' : '[sv̩ʷ˨˩]' : '„sup“',
+'' : 'ꌢ' : '[sv̠̩ʷ˦]' : '„surx“',
+'+l-:' : 'ꌣ' : '[sv̠̩ʷ˧]' : '„sur“',
+'u+' : 'ꌤ' : '[sz̩˥]' : '„syt“',
+'' : 'ꌥ' : '[sz̩˦]' : '„syx“',
+'uj' : 'ꌦ' : '[sz̩˧]' : '„sy“',
+'=n n=' : 'ꌧ' : '[sz̩˨˩]' : '„syp“',
+'' : 'ꌨ' : '[sz̠̩˦]' : '„syrx“',
+'ui' : 'ꌩ' : '[sz̠̩˧]' : '„syr“',
+'' : 'ꌪ' : '[zɪ˥]' : '„ssit“',
+'' : 'ꌫ' : '[zɪ˦]' : '„ssix“',
+'n+' : 'ꌬ' : '[zɪ˧]' : '„ssi“',
+'=n+' : 'ꌭ' : '[zɪ˨˩]' : '„ssip“',
+'' : '.' : '[zɛ˥]' : '„ssiet“',
+'' : 'ꌮ' : '[zɛ˦]' : '„ssiex“',
+'nl:i' : 'ꌯ' : '[zɛ˧]' : '„ssie“',
+'nl-ii' : 'ꌰ' : '[zɛ˨˩]' : '„ssiep“',
+'wliiw' : 'ꌱ' : '[za˥]' : '„ssat“',
+'' : 'ꌲ' : '[za˦]' : '„ssax“',
+'oiiio ᄋᆢᆼ' : 'ꌳ' : '[za˧]' : '„ssa“',
+'o+o ᄋᆃᆼ' : 'ꌴ' : '[za˨˩]' : '„ssap“',
+'' : '.' : '[zɔ˥]' : '„ssuot“',
+'' : '.' : '[zɔ˦]' : '„ssuox“',
+'' : '.' : '[zɔ˧]' : '„ssuo“',
+'' : '.' : '[zɔ˨˩]' : '„ssuop“',
+'in=' : 'ꌵ' : '[zʊ˥]' : '„ssot“',
+'' : 'ꌶ' : '[zʊ˦]' : '„ssox“',
+'0t 0-i' : 'ꌷ' : '[zʊ˧]' : '„sso“',
+'ffo' : 'ꌸ' : '[zʊ˨˩]' : '„ssop“',
+'' : '.' : '[zɯ̽˥]' : '„sset“',
+'' : 'ꌹ' : '[zɯ̽˦]' : '„ssex“',
+'s-' : 'ꌺ' : '[zɯ̽˧]' : '„sse“',
+'0s' : 'ꌻ' : '[zɯ̽˨˩]' : '„ssep“',
+'' : 'ꌼ' : '[zv̩ʷ˥]' : '„ssut“',
+'' : 'ꌽ' : '[zv̩ʷ˦]' : '„ssux“',
+'-+n' : 'ꌾ' : '[zv̩ʷ˧]' : '„ssu“',
+'nuuлi' : 'ꌿ' : '[zv̩ʷ˨˩]' : '„ssup“',
+'' : '.' : '[zv̠̩ʷ˦]' : '„ssurx“',
+'' : '.' : '[zv̠̩ʷ˧]' : '„ssur“',
+'lliii}' : 'ꍀ' : '[zz̩˥]' : '„ssyt“',
+'' : 'ꍁ' : '[zz̩˦]' : '„ssyx“',
+'nc-' : 'ꍂ' : '[zz̩˧]' : '„ssy“',
+'n+iii' : 'ꍃ' : '[zz̩˨˩]' : '„ssyp“',
+'' : 'ꍄ' : '[zz̠̩˦]' : '„ssyrx“',
+'m-iii' : 'ꍅ' : '[zz̠̩˧]' : '„ssyr“',
+'' : '.' : '[ʈʂɪ˥]' : '„zhit“',
+'' : '.' : '[ʈʂɪ˦]' : '„zhix“',
+'' : '.' : '[ʈʂɪ˧]' : '„zhi“',
+'' : '.' : '[ʈʂɪ˨˩]' : '„zhip“',
+'' : '.' : '[ʈʂɛ˥]' : '„zhiet“',
+'' : '.' : '[ʈʂɛ˦]' : '„zhiex“',
+'' : '.' : '[ʈʂɛ˧]' : '„zhie“',
+'' : '.' : '[ʈʂɛ˨˩]' : '„zhiep“',
+'0icici' : 'ꍆ' : '[ʈʂa˥]' : '„zhat“',
+'' : 'ꍇ' : '[ʈʂa˦]' : '„zhax“',
+'0n' : 'ꍈ' : '[ʈʂa˧]' : '„zha“',
+')[I ' : 'ꍉ' : '[ʈʂa˨˩]' : '„zhap“',
+'' : '.' : '[ʈʂɔ˥]' : '„zhuot“',
+'' : 'ꍊ' : '[ʈʂɔ˦]' : '„zhuox“',
+'jf' : 'ꍋ' : '[ʈʂɔ˧]' : '„zhuo“',
+'cji' : 'ꍌ' : '[ʈʂɔ˨˩]' : '„zhuop“',
+'ufл' : 'ꍍ' : '[ʈʂʊ˥]' : '„zhot“',
+'' : 'ꍎ' : '[ʈʂʊ˦]' : '„zhox“',
+'ff-i' : 'ꍏ' : '[ʈʂʊ˧]' : '„zho“',
+'nx:' : 'ꍐ' : '[ʈʂʊ˨˩]' : '„zhop“',
+'niiu' : 'ꍑ' : '[ʈʂɯ̽˥]' : '„zhet“',
+'' : 'ꍒ' : '[ʈʂɯ̽˦]' : '„zhex“',
+'liiu' : 'ꍓ' : '[ʈʂɯ̽˧]' : '„zhe“',
+'ul::' : 'ꍔ' : '[ʈʂɯ̽˨˩]' : '„zhep“',
+'s0i' : 'ꍕ' : '[ʈʂv̩ʷ˥]' : '„zhut“',
+'' : 'ꍖ' : '[ʈʂv̩ʷ˦]' : '„zhux“',
+'{lo' : 'ꍗ' : '[ʈʂv̩ʷ˧]' : '„zhu“',
+'ooo ᄋᅠᇮ' : 'ꍘ' : '[ʈʂv̩ʷ˨˩]' : '„zhup“',
+'' : 'ꍙ' : '[ʈʂv̠̩ʷ˦]' : '„zhurx“',
+'l=o' : 'ꍚ' : '[ʈʂv̠̩ʷ˧]' : '„zhur“',
+'s=' : 'ꍛ' : '[ʈʂz̩˥]' : '„zhyt“',
+'' : 'ꍜ' : '[ʈʂz̩˦]' : '„zhyx“',
+'ulлi' : 'ꍝ' : '[ʈʂz̩˧]' : '„zhy“',
+'nnn' : 'ꍞ' : '[ʈʂz̩˨˩]' : '„zhyp“',
+'' : 'ꍟ' : '[ʈʂz̠̩˦]' : '„zhyrx“',
+'i[-' : 'ꍠ' : '[ʈʂz̠̩˧]' : '„zhyr“',
+'' : '.' : '[ʈʂʰɪ˥]' : '„chit“',
+'' : '.' : '[ʈʂʰɪ˦]' : '„chix“',
+'' : '.' : '[ʈʂʰɪ˧]' : '„chi“',
+'' : '.' : '[ʈʂʰɪ˨˩]' : '„chip“',
+'' : '.' : '[ʈʂʰɛ˥]' : '„chiet“',
+'' : '.' : '[ʈʂʰɛ˦]' : '„chiex“',
+'' : '.' : '[ʈʂʰɛ˧]' : '„chie“',
+'' : '.' : '[ʈʂʰɛ˨˩]' : '„chiep“',
+'f-x' : 'ꍡ' : '[ʈʂʰa˥]' : '„chat“',
+'' : 'ꍢ' : '[ʈʂʰa˦]' : '„chax“',
+'foл' : 'ꍣ' : '[ʈʂʰa˧]' : '„cha“',
+'oiiл' : 'ꍤ' : '[ʈʂʰa˨˩]' : '„chap“',
+'ffci- ffci-' : 'ꍥ' : '[ʈʂʰɔ˥]' : '„chuot“',
+'' : 'ꍦ' : '[ʈʂʰɔ˦]' : '„chuox“',
+'s-s-' : 'ꍧ' : '[ʈʂʰɔ˧]' : '„chuo“',
+'xiii-' : 'ꍨ' : '[ʈʂʰɔ˨˩]' : '„chuop“',
+'ss-ii' : 'ꍩ' : '[ʈʂʰʊ˥]' : '„chot“',
+'' : 'ꍪ' : '[ʈʂʰʊ˦]' : '„chox“',
+'nnl' : 'ꍫ' : '[ʈʂʰʊ˧]' : '„cho“',
+'ss- ll-' : 'ꍬ' : '[ʈʂʰʊ˨˩]' : '„chop“',
+'-xlii' : 'ꍭ' : '[ʈʂʰɯ̽˥]' : '„chet“',
+'' : 'ꍮ' : '[ʈʂʰɯ̽˦]' : '„chex“',
+'-x-i' : 'ꍯ' : '[ʈʂʰɯ̽˧]' : '„che“',
+'-xni' : 'ꍰ' : '[ʈʂʰɯ̽˨˩]' : '„chep“',
+'' : '.' : '[ʈʂʰv̩ʷ˥]' : '„chut“',
+'' : 'ꍱ' : '[ʈʂʰv̩ʷ˦]' : '„chux“',
+'0iii=' : 'ꍲ' : '[ʈʂʰv̩ʷ˧]' : '„chu“',
+'0i=ii' : 'ꍳ' : '[ʈʂʰv̩ʷ˨˩]' : '„chup“',
+'' : 'ꍴ' : '[ʈʂʰv̠̩ʷ˦]' : '„churx“',
+'s[-' : 'ꍵ' : '[ʈʂʰv̠̩ʷ˧]' : '„chur“',
+')n-' : 'ꍶ' : '[ʈʂʰz̩˥]' : '„chyt“',
+'' : 'ꍷ' : '[ʈʂʰz̩˦]' : '„chyx“',
+'nio' : 'ꍸ' : '[ʈʂʰz̩˧]' : '„chy“',
+'+::l' : 'ꍹ' : '[ʈʂʰz̩˨˩]' : '„chyp“',
+'' : 'ꍺ' : '[ʈʂʰz̠̩˦]' : '„chyrx“',
+')n=i' : 'ꍻ' : '[ʈʂʰz̠̩˧]' : '„chyr“',
+'' : '.' : '[ɖʐɪ˥]' : '„rrit“',
+'' : '.' : '[ɖʐɪ˦]' : '„rrix“',
+'' : '.' : '[ɖʐɪ˧]' : '„rri“',
+'' : '.' : '[ɖʐɪ˨˩]' : '„rrip“',
+'' : '.' : '[ɖʐɛ˥]' : '„rriet“',
+'' : '.' : '[ɖʐɛ˦]' : '„rriex“',
+'' : '.' : '[ɖʐɛ˧]' : '„rrie“',
+'' : '.' : '[ɖʐɛ˨˩]' : '„rriep“',
+'' : '.' : '[ɖʐa˥]' : '„rrat“',
+'' : 'ꍼ' : '[ɖʐa˦]' : '„rrax“',
+'+sf' : 'ꍽ' : '[ɖʐa˧]' : '„rra“',
+'' : '.' : '[ɖʐa˨˩]' : '„rrap“',
+'' : '.' : '[ɖʐɔ˥]' : '„rruot“',
+'' : 'ꍾ' : '[ɖʐɔ˦]' : '„rruox“',
+'ol-:' : 'ꍿ' : '[ɖʐɔ˧]' : '„rruo“',
+'' : '.' : '[ɖʐɔ˨˩]' : '„rruop“',
+'li-uл' : 'ꎀ' : '[ɖʐʊ˥]' : '„rrot“',
+'' : 'ꎁ' : '[ɖʐʊ˦]' : '„rrox“',
+'лw=' : 'ꎂ' : '[ɖʐʊ˧]' : '„rro“',
+'niii' : 'ꎃ' : '[ɖʐʊ˨˩]' : '„rrop“',
+'n-+' : 'ꎄ' : '[ɖʐɯ̽˥]' : '„rret“',
+'' : 'ꎅ' : '[ɖʐɯ̽˦]' : '„rrex“',
+'=-l ]-' : 'ꎆ' : '[ɖʐɯ̽˧]' : '„rre“',
+'' : 'ꎇ' : '[ɖʐɯ̽˨˩]' : '„rrep“',
+'f-l' : 'ꎈ' : '[ɖʐv̩ʷ˥]' : '„rrut“',
+'ooo ᅇᅠᆼ' : 'ꎉ' : '[ɖʐv̩ʷ˦]' : '„rrux“',
+'ooo' : 'ꎊ' : '[ɖʐv̩ʷ˧]' : '„rru“',
+'()()-' : 'ꎋ' : '[ɖʐv̩ʷ˨˩]' : '„rrup“',
+'' : 'ꎌ' : '[ɖʐv̠̩ʷ˦]' : '„rrurx“',
+'c)i, ci)' : 'ꎍ' : '[ɖʐv̠̩ʷ˧]' : '„rrur“',
+'n+i' : 'ꎎ' : '[ɖʐz̩˥]' : '„rryt“',
+'' : 'ꎏ' : '[ɖʐz̩˦]' : '„rryx“',
+'ni' : 'ꎐ' : '[ɖʐz̩˧]' : '„rry“',
+'{fi' : 'ꎑ' : '[ɖʐz̩˨˩]' : '„rryp“',
+'' : 'ꎒ' : '[ɖʐz̠̩˦]' : '„rryrx“',
+'+nл' : 'ꎓ' : '[ɖʐz̠̩˧]' : '„rryr“',
+'' : '.' : '[ᶯɖʐɪ˥]' : '„nrit“',
+'' : '.' : '[ᶯɖʐɪ˦]' : '„nrix“',
+'' : '.' : '[ᶯɖʐɪ˧]' : '„nri“',
+'' : '.' : '[ᶯɖʐɪ˨˩]' : '„nrip“',
+'' : '.' : '[ᶯɖʐɛ˥]' : '„nriet“',
+'' : '.' : '[ᶯɖʐɛ˦]' : '„nriex“',
+'' : '.' : '[ᶯɖʐɛ˧]' : '„nrie“',
+'' : '.' : '[ᶯɖʐɛ˨˩]' : '„nriep“',
+'0-ii' : 'ꎔ' : '[ᶯɖʐa˥]' : '„nrat“',
+'' : 'ꎕ' : '[ᶯɖʐa˦]' : '„nrax“',
+'0-::' : 'ꎖ' : '[ᶯɖʐa˧]' : '„nra“',
+'ll//' : 'ꎗ' : '[ᶯɖʐa˨˩]' : '„nrap“',
+'' : '.' : '[ᶯɖʐɔ˥]' : '„nruot“',
+'' : '.' : '[ᶯɖʐɔ˦]' : '„nruox“',
+'' : '.' : '[ᶯɖʐɔ˧]' : '„nruo“',
+'' : '.' : '[ᶯɖʐɔ˨˩]' : '„nruop“',
+'' : '.' : '[ᶯɖʐʊ˥]' : '„nrot“',
+'' : 'ꎘ' : '[ᶯɖʐʊ˦]' : '„nrox“',
+'n+' : 'ꎙ' : '[ᶯɖʐʊ˧]' : '„nro“',
+'' : 'ꎚ' : '[ᶯɖʐʊ˨˩]' : '„nrop“',
+'n-ii' : 'ꎛ' : '[ᶯɖʐɯ̽˥]' : '„nret“',
+'' : 'ꎜ' : '[ᶯɖʐɯ̽˦]' : '„nrex“',
+'n-n' : 'ꎝ' : '[ᶯɖʐɯ̽˧]' : '„nre“',
+'dc- d/\-' : 'ꎞ' : '[ᶯɖʐɯ̽˨˩]' : '„nrep“',
+'0nn' : 'ꎟ' : '[ᶯɖʐv̩ʷ˥]' : '„nrut“',
+'' : 'ꎠ' : '[ᶯɖʐv̩ʷ˦]' : '„nrux“',
+'oof--' : 'ꎡ' : '[ᶯɖʐv̩ʷ˧]' : '„nru“',
+'un++' : 'ꎢ' : '[ᶯɖʐv̩ʷ˨˩]' : '„nrup“',
+'' : 'ꎣ' : '[ᶯɖʐv̠̩ʷ˦]' : '„nrurx“',
+'oj' : 'ꎤ' : '[ᶯɖʐv̠̩ʷ˧]' : '„nrur“',
+'xni' : 'ꎥ' : '[ᶯɖʐz̩˥]' : '„nryt“',
+'' : 'ꎦ' : '[ᶯɖʐz̩˦]' : '„nryx“',
+'l-l/' : 'ꎧ' : '[ᶯɖʐz̩˧]' : '„nry“',
+'il--' : 'ꎨ' : '[ᶯɖʐz̩˨˩]' : '„nryp“',
+'' : 'ꎩ' : '[ᶯɖʐz̠̩˦]' : '„nryrx“',
+'s\o' : 'ꎪ' : '[ᶯɖʐz̠̩˧]' : '„nryr“',
+'' : '.' : '[ʂɪ˥]' : '„shit“',
+'' : '.' : '[ʂɪ˦]' : '„shix“',
+'' : '.' : '[ʂɪ˧]' : '„shi“',
+'' : '.' : '[ʂɪ˨˩]' : '„ship“',
+'' : '.' : '[ʂɛ˥]' : '„shiet“',
+'' : '.' : '[ʂɛ˦]' : '„shiex“',
+'' : '.' : '[ʂɛ˧]' : '„shie“',
+'' : '.' : '[ʂɛ˨˩]' : '„shiep“',
+'xl' : 'ꎫ' : '[ʂa˥]' : '„shat“',
+'' : 'ꎬ' : '[ʂa˦]' : '„shax“',
+'ii-l' : 'ꎭ' : '[ʂa˧]' : '„sha“',
+'llf=' : 'ꎮ' : '[ʂa˨˩]' : '„shap“',
+'' : '.' : '[ʂɔ˥]' : '„shuot“',
+'' : 'ꎯ' : '[ʂɔ˦]' : '„shuox“',
+'=lx' : 'ꎰ' : '[ʂɔ˧]' : '„shuo“',
+'nix' : 'ꎱ' : '[ʂɔ˨˩]' : '„shuop“',
+'}[i' : 'ꎲ' : '[ʂʊ˥]' : '„shot“',
+'' : 'ꎳ' : '[ʂʊ˦]' : '„shox“',
+'xiui' : 'ꎴ' : '[ʂʊ˧]' : '„sho“',
+'oxio' : 'ꎵ' : '[ʂʊ˨˩]' : '„shop“',
+'niiлi' : 'ꎶ' : '[ʂɯ̽˥]' : '„shet“',
+'' : 'ꎷ' : '[ʂɯ̽˦]' : '„shex“',
+'i-fni' : 'ꎸ' : '[ʂɯ̽˧]' : '„she“',
+')ifni' : 'ꎹ' : '[ʂɯ̽˨˩]' : '„shep“',
+'uuul' : 'ꎺ' : '[ʂv̩ʷ˥]' : '„shut“',
+'' : 'ꎻ' : '[ʂv̩ʷ˦]' : '„shux“',
+'ll/' : 'ꎼ' : '[ʂv̩ʷ˧]' : '„shu“',
+'og' : 'ꎽ' : '[ʂv̩ʷ˨˩]' : '„shup“',
+'' : 'ꎾ' : '[ʂv̠̩ʷ˦]' : '„shurx“',
+'oio' : 'ꎿ' : '[ʂv̠̩ʷ˧]' : '„shur“',
+'' : 'ꏀ' : '[ʂz̩˥]' : '„shyt“',
+'' : 'ꏁ' : '[ʂz̩˦]' : '„shyx“',
+'{ є' : 'ꏂ' : '[ʂz̩˧]' : '„shy“',
+'' : 'ꏃ' : '[ʂz̩˨˩]' : '„shyp“',
+'' : 'ꏄ' : '[ʂz̠̩˦]' : '„shyrx“',
+':(-' : 'ꏅ' : '[ʂz̠̩˧]' : '„shyr“',
+'' : '.' : '[ʐɪ˥]' : '„rit“',
+'' : '.' : '[ʐɪ˦]' : '„rix“',
+'' : '.' : '[ʐɪ˧]' : '„ri“',
+'' : '.' : '[ʐɪ˨˩]' : '„rip“',
+'' : '.' : '[ʐɛ˥]' : '„riet“',
+'' : '.' : '[ʐɛ˦]' : '„riex“',
+'' : '.' : '[ʐɛ˧]' : '„rie“',
+'' : '.' : '[ʐɛ˨˩]' : '„riep“',
+'fл-' : 'ꏆ' : '[ʐa˥]' : '„rat“',
+'' : 'ꏇ' : '[ʐa˦]' : '„rax“',
+'0x-' : 'ꏈ' : '[ʐa˧]' : '„ra“',
+'0(' : 'ꏉ' : '[ʐa˨˩]' : '„rap“',
+'' : '.' : '[ʐɔ˥]' : '„ruot“',
+'' : 'ꏊ' : '[ʐɔ˦]' : '„ruox“',
+'fol' : 'ꏋ' : '[ʐɔ˧]' : '„ruo“',
+'lx-' : 'ꏌ' : '[ʐɔ˨˩]' : '„ruop“',
+'//\\ #' : 'ꏍ' : '[ʐʊ˥]' : '„rot“',
+'' : 'ꏎ' : '[ʐʊ˦]' : '„rox“',
+'0o oo' : 'ꏏ' : '[ʐʊ˧]' : '„ro“',
+'oxo' : 'ꏐ' : '[ʐʊ˨˩]' : '„rop“',
+'' : '.' : '[ʐɯ̽˥]' : '„ret“',
+'' : 'ꏑ' : '[ʐɯ̽˦]' : '„rex“',
+'oxii' : 'ꏒ' : '[ʐɯ̽˧]' : '„re“',
+'xi0' : 'ꏓ' : '[ʐɯ̽˨˩]' : '„rep“',
+'xl=ii' : 'ꏔ' : '[ʐv̩ʷ˥]' : '„rut“',
+'' : 'ꏕ' : '[ʐv̩ʷ˦]' : '„rux“',
+'n-lii -nlii' : 'ꏖ' : '[ʐv̩ʷ˧]' : '„ru“',
+')xi' : 'ꏗ' : '[ʐv̩ʷ˨˩]' : '„rup“',
+'' : 'ꏘ' : '[ʐv̠̩ʷ˦]' : '„rurx“',
+'xlii' : 'ꏙ' : '[ʐv̠̩ʷ˧]' : '„rur“',
+'unл' : 'ꏚ' : '[ʐz̩˥]' : '„ryt“',
+'' : 'ꏛ' : '[ʐz̩˦]' : '„ryx“',
+'n=ii' : 'ꏜ' : '[ʐz̩˧]' : '„ry“',
+'sxi' : 'ꏝ' : '[ʐz̩˨˩]' : '„ryp“',
+'' : 'ꏞ' : '[ʐz̠̩˦]' : '„ryrx“',
+'){{' : 'ꏟ' : '[ʐz̠̩˧]' : '„ryr“',
+'лniu' : 'ꏠ' : '[tɕɪ˥]' : '„jit“',
+'' : 'ꏡ' : '[tɕɪ˦]' : '„jix“',
+'ini nii' : 'ꏢ' : '[tɕɪ˧]' : '„ji“',
+'-nii-' : 'ꏣ' : '[tɕɪ˨˩]' : '„jip“',
+'s=s=' : 'ꏤ' : '[tɕɛ˥]' : '„jiet“',
+'' : 'ꏥ' : '[tɕɛ˦]' : '„jiex“',
+'nn-: n-:n' : 'ꏦ' : '[tɕɛ˧]' : '„jie“',
+')(=' : 'ꏧ' : '[tɕɛ˨˩]' : '„jiep“',
+'' : '.' : '[tɕa˥]' : '„jat“',
+'' : '.' : '[tɕa˦]' : '„jax“',
+'' : '.' : '[tɕa˧]' : '„ja“',
+'' : '.' : '[tɕa˨˩]' : '„jap“',
+'0uiл' : 'ꏨ' : '[tɕɔ˥]' : '„juot“',
+'' : 'ꏩ' : '[tɕɔ˦]' : '„juox“',
+'uwi' : 'ꏪ' : '[tɕɔ˧]' : '„juo“',
+'0s(' : 'ꏫ' : '[tɕɔ˨˩]' : '„juop“',
+'w+' : 'ꏬ' : '[tɕʊ˥]' : '„jot“',
+'' : 'ꏭ' : '[tɕʊ˦]' : '„jox“',
+'wj' : 'ꏮ' : '[tɕʊ˧]' : '„jo“',
+'uwj' : 'ꏯ' : '[tɕʊ˨˩]' : '„jop“',
+'' : '.' : '[tɕɯ̽˥]' : '„jet“',
+'' : '.' : '[tɕɯ̽˦]' : '„jex“',
+'' : '.' : '[tɕɯ̽˧]' : '„je“',
+'' : '.' : '[tɕɯ̽˨˩]' : '„jep“',
+'0s-' : 'ꏰ' : '[tɕv̩ʷ˥]' : '„jut“',
+'' : 'ꏱ' : '[tɕv̩ʷ˦]' : '„jux“',
+'(o' : 'ꏲ' : '[tɕv̩ʷ˧]' : '„ju“',
+'(o co' : 'ꏳ' : '[tɕv̩ʷ˨˩]' : '„jup“',
+'' : 'ꏴ' : '[tɕv̠̩ʷ˦]' : '„jurx“',
+'us su' : 'ꏵ' : '[tɕv̠̩ʷ˧]' : '„jur“',
+'' : 'ꏶ' : '[tɕz̩˥]' : '„jyt“',
+'' : 'ꏷ' : '[tɕz̩˦]' : '„jyx“',
+'i[' : 'ꏸ' : '[tɕz̩˧]' : '„jy“',
+'' : 'ꏹ' : '[tɕz̩˨˩]' : '„jyp“',
+'' : 'ꏺ' : '[tɕz̠̩˦]' : '„jyrx“',
+'c-n' : 'ꏻ' : '[tɕz̠̩˧]' : '„jyr“',
+'ccdi' : 'ꏼ' : '[tɕʰɪ˥]' : '„qit“',
+'' : 'ꏽ' : '[tɕʰɪ˦]' : '„qix“',
+'xii' : 'ꏾ' : '[tɕʰɪ˧]' : '„qi“',
+'0i' : 'ꏿ' : '[tɕʰɪ˨˩]' : '„qip“',
+'-x--x' : 'ꐀ' : '[tɕʰɛ˥]' : '„qiet“',
+'' : 'ꐁ' : '[tɕʰɛ˦]' : '„qiex“',
+'lx-' : 'ꐂ' : '[tɕʰɛ˧]' : '„qie“',
+'xx-' : 'ꐃ' : '[tɕʰɛ˨˩]' : '„qiep“',
+'' : '.' : '[tɕʰa˥]' : '„qat“',
+'' : '.' : '[tɕʰa˦]' : '„qax“',
+'' : '.' : '[tɕʰa˧]' : '„qa“',
+'' : '.' : '[tɕʰa˨˩]' : '„qap“',
+'cj=' : 'ꐄ' : '[tɕʰɔ˥]' : '„quot“',
+'' : 'ꐅ' : '[tɕʰɔ˦]' : '„quox“',
+'ll=- l-=l ㅏㅕ' : 'ꐆ' : '[tɕʰɔ˧]' : '„quo“',
+'u-=  ㅂ' : 'ꐇ' : '[tɕʰɔ˨˩]' : '„quop“',
+':li' : 'ꐈ' : '[tɕʰʊ˥]' : '„qot“',
+'' : 'ꐉ' : '[tɕʰʊ˦]' : '„qox“',
+'0:-o' : 'ꐊ' : '[tɕʰʊ˧]' : '„qo“',
+'0i/\' : 'ꐋ' : '[tɕʰʊ˨˩]' : '„qop“',
+'' : '.' : '[tɕʰɯ̽˥]' : '„qet“',
+'' : '.' : '[tɕʰɯ̽˦]' : '„qex“',
+'' : '.' : '[tɕʰɯ̽˧]' : '„qe“',
+'' : '.' : '[tɕʰɯ̽˨˩]' : '„qep“',
+'０＝' : 'ꐌ' : '[tɕʰv̩ʷ˥]' : '„qut“',
+'' : 'ꐍ' : '[tɕʰv̩ʷ˦]' : '„qux“',
+'q' : 'ꐎ' : '[tɕʰv̩ʷ˧]' : '„qu“',
+'' : 'ꐏ' : '[tɕʰv̩ʷ˨˩]' : '„qup“',
+'' : 'ꐐ' : '[tɕʰv̠̩ʷ˦]' : '„qurx“',
+'0ii' : 'ꐑ' : '[tɕʰv̠̩ʷ˧]' : '„qur“',
+'xli' : 'ꐒ' : '[tɕʰz̩˥]' : '„qyt“',
+'' : 'ꐓ' : '[tɕʰz̩˦]' : '„qyx“',
+'un' : 'ꐔ' : '[tɕʰz̩˧]' : '„qy“',
+'uon' : 'ꐕ' : '[tɕʰz̩˨˩]' : '„qyp“',
+'' : 'ꐖ' : '[tɕʰz̠̩˦]' : '„qyrx“',
+'ixiix' : 'ꐗ' : '[tɕʰz̠̩˧]' : '„qyr“',
+'uiiiл' : 'ꐘ' : '[dʑɪ˥]' : '„jjit“',
+'' : 'ꐙ' : '[dʑɪ˦]' : '„jjix“',
+'=ll #' : 'ꐚ' : '[dʑɪ˧]' : '„jji“',
+')d-' : 'ꐛ' : '[dʑɪ˨˩]' : '„jjip“',
+'ujii' : 'ꐜ' : '[dʑɛ˥]' : '„jjiet“',
+'' : 'ꐝ' : '[dʑɛ˦]' : '„jjiex“',
+'y-' : 'ꐞ' : '[dʑɛ˧]' : '„jjie“',
+'uiiiii' : 'ꐟ' : '[dʑɛ˨˩]' : '„jjiep“',
+'' : '.' : '[dʑa˥]' : '„jjat“',
+'' : '.' : '[dʑa˦]' : '„jjax“',
+'' : '.' : '[dʑa˧]' : '„jja“',
+'' : '.' : '[dʑa˨˩]' : '„jjap“',
+'' : '.' : '[dʑɔ˥]' : '„jjuot“',
+'' : 'ꐠ' : '[dʑɔ˦]' : '„jjuox“',
+')cлiii' : 'ꐡ' : '[dʑɔ˧]' : '„jjuo“',
+'uлo' : 'ꐢ' : '[dʑɔ˨˩]' : '„jjuop“',
+'fллn' : 'ꐣ' : '[dʑʊ˥]' : '„jjot“',
+'' : 'ꐤ' : '[dʑʊ˦]' : '„jjox“',
+'f=f' : 'ꐥ' : '[dʑʊ˧]' : '„jjo“',
+')cл )(л' : 'ꐦ' : '[dʑʊ˨˩]' : '„jjop“',
+'' : '.' : '[dʑɯ̽˥]' : '„jjet“',
+'' : '.' : '[dʑɯ̽˦]' : '„jjex“',
+'' : '.' : '[dʑɯ̽˧]' : '„jje“',
+'' : '.' : '[dʑɯ̽˨˩]' : '„jjep“',
+'oc' : 'ꐧ' : '[dʑv̩ʷ˥]' : '„jjut“',
+'' : 'ꐨ' : '[dʑv̩ʷ˦]' : '„jjux“',
+'c-lл' : 'ꐩ' : '[dʑv̩ʷ˧]' : '„jju“',
+'{:} 8' : 'ꐪ' : '[dʑv̩ʷ˨˩]' : '„jjup“',
+'' : 'ꐫ' : '[dʑv̠̩ʷ˦]' : '„jjurx“',
+'clл' : 'ꐬ' : '[dʑv̠̩ʷ˧]' : '„jjur“',
+'' : 'ꐭ' : '[dʑz̩˥]' : '„jjyt“',
+'' : 'ꐮ' : '[dʑz̩˦]' : '„jjyx“',
+'uj-' : 'ꐯ' : '[dʑz̩˧]' : '„jjy“',
+'iiii--f ::=f' : 'ꐰ' : '[dʑz̩˨˩]' : '„jjyp“',
+'' : '.' : '[dʑz̠̩˦]' : '„jjyrx“',
+'' : '.' : '[dʑz̠̩˧]' : '„jjyr“',
+'cj' : 'ꐱ' : '[ᶮdʑɪ˥]' : '„njit“',
+'' : 'ꐲ' : '[ᶮdʑɪ˦]' : '„njix“',
+'uj' : 'ꐳ' : '[ᶮdʑɪ˧]' : '„nji“',
+'u-' : 'ꐴ' : '[ᶮdʑɪ˨˩]' : '„njip“',
+'wiii-' : 'ꐵ' : '[ᶮdʑɛ˥]' : '„njiet“',
+'' : 'ꐶ' : '[ᶮdʑɛ˦]' : '„njiex“',
+'0nii' : 'ꐷ' : '[ᶮdʑɛ˧]' : '„njie“',
+'o+iiu' : 'ꐸ' : '[ᶮdʑɛ˨˩]' : '„njiep“',
+'' : '.' : '[ᶮdʑa˥]' : '„njat“',
+'' : '.' : '[ᶮdʑa˦]' : '„njax“',
+'' : '.' : '[ᶮdʑa˧]' : '„nja“',
+'' : '.' : '[ᶮdʑa˨˩]' : '„njap“',
+'' : '.' : '[ᶮdʑɔ˥]' : '„njuot“',
+'' : 'ꐹ' : '[ᶮdʑɔ˦]' : '„njuox“',
+'ffw' : 'ꐺ' : '[ᶮdʑɔ˧]' : '„njuo“',
+'' : '.' : '[ᶮdʑɔ˨˩]' : '„njuop“',
+'lxliii' : 'ꐻ' : '[ᶮdʑʊ˥]' : '„njot“',
+'' : 'ꐼ' : '[ᶮdʑʊ˦]' : '„njox“',
+'lxl}' : 'ꐽ' : '[ᶮdʑʊ˧]' : '„njo“',
+')(nii' : 'ꐾ' : '[ᶮdʑʊ˨˩]' : '„njop“',
+'' : '.' : '[ᶮdʑɯ̽˥]' : '„njet“',
+'' : '.' : '[ᶮdʑɯ̽˦]' : '„njex“',
+'' : '.' : '[ᶮdʑɯ̽˧]' : '„nje“',
+'' : '.' : '[ᶮdʑɯ̽˨˩]' : '„njep“',
+'' : '.' : '[ᶮdʑv̩ʷ˥]' : '„njut“',
+'' : 'ꐿ' : '[ᶮdʑv̩ʷ˦]' : '„njux“',
+'(-: c-:' : 'ꑀ' : '[ᶮdʑv̩ʷ˧]' : '„nju“',
+'(-)' : 'ꑁ' : '[ᶮdʑv̩ʷ˨˩]' : '„njup“',
+'' : 'ꑂ' : '[ᶮdʑv̠̩ʷ˦]' : '„njurx“',
+'n-c' : 'ꑃ' : '[ᶮdʑv̠̩ʷ˧]' : '„njur“',
+'s' : 'ꑄ' : '[ᶮdʑz̩˥]' : '„njyt“',
+'' : 'ꑅ' : '[ᶮdʑz̩˦]' : '„njyx“',
+'xn' : 'ꑆ' : '[ᶮdʑz̩˧]' : '„njy“',
+'iis' : 'ꑇ' : '[ᶮdʑz̩˨˩]' : '„njyp“',
+'' : 'ꑈ' : '[ᶮdʑz̠̩˦]' : '„njyrx“',
+'=in' : 'ꑉ' : '[ᶮdʑz̠̩˧]' : '„njyr“',
+'uлn' : 'ꑊ' : '[ɲɪ˥]' : '„nyit“',
+'' : 'ꑋ' : '[ɲɪ˦]' : '„nyix“',
+'f=-' : 'ꑌ' : '[ɲɪ˧]' : '„nyi“',
+'fi' : 'ꑍ' : '[ɲɪ˨˩]' : '„nyip“',
+')(-uл' : 'ꑎ' : '[ɲɛ˥]' : '„nyiet“',
+'' : 'ꑏ' : '[ɲɛ˦]' : '„nyiex“',
+'l(-iл' : 'ꑐ' : '[ɲɛ˧]' : '„nyie“',
+')(-: )-:(' : 'ꑑ' : '[ɲɛ˨˩]' : '„nyiep“',
+'' : '.' : '[ɲa˥]' : '„nyat“',
+'' : '.' : '[ɲa˦]' : '„nyax“',
+'' : '.' : '[ɲa˧]' : '„nya“',
+'' : '.' : '[ɲa˨˩]' : '„nyap“',
+'' : '.' : '[ɲɔ˥]' : '„nyuot“',
+'' : 'ꑒ' : '[ɲɔ˦]' : '„nyuox“',
+'ozi oiz ᄋᅠᆯ' : 'ꑓ' : '[ɲɔ˧]' : '„nyuo“',
+'uuiii-' : 'ꑔ' : '[ɲɔ˨˩]' : '„nyuop“',
+')l(' : 'ꑕ' : '[ɲʊ˥]' : '„nyot“',
+'' : 'ꑖ' : '[ɲʊ˦]' : '„nyox“',
+'snn' : 'ꑗ' : '[ɲʊ˧]' : '„nyo“',
+'лw' : 'ꑘ' : '[ɲʊ˨˩]' : '„nyop“',
+'' : '.' : '[ɲɯ̽˥]' : '„nyet“',
+'' : '.' : '[ɲɯ̽˦]' : '„nyex“',
+'' : '.' : '[ɲɯ̽˧]' : '„nye“',
+'' : '.' : '[ɲɯ̽˨˩]' : '„nyep“',
+'0+' : 'ꑙ' : '[ɲv̩ʷ˥]' : '„nyut“',
+'' : 'ꑚ' : '[ɲv̩ʷ˦]' : '„nyux“',
+'ll-i' : 'ꑛ' : '[ɲv̩ʷ˧]' : '„nyu“',
+'cli' : 'ꑜ' : '[ɲv̩ʷ˨˩]' : '„nyup“',
+'' : '.' : '[ɲv̠̩ʷ˦]' : '„nyurx“',
+'' : '.' : '[ɲv̠̩ʷ˧]' : '„nyur“',
+'' : '.' : '[ɲz̩˥]' : '„nyyt“',
+'' : '.' : '[ɲz̩˦]' : '„nyyx“',
+'' : '.' : '[ɲz̩˧]' : '„nyy“',
+'' : '.' : '[ɲz̩˨˩]' : '„nyyp“',
+'' : '.' : '[ɲz̠̩˦]' : '„nyyrx“',
+'' : '.' : '[ɲz̠̩˧]' : '„nyyr“',
+'wx' : 'ꑝ' : '[ɕɪ˥]' : '„xit“',
+'' : 'ꑞ' : '[ɕɪ˦]' : '„xix“',
+'xn' : 'ꑟ' : '[ɕɪ˧]' : '„xi“',
+'ool' : 'ꑠ' : '[ɕɪ˨˩]' : '„xip“',
+'wuj' : 'ꑡ' : '[ɕɛ˥]' : '„xiet“',
+'' : 'ꑢ' : '[ɕɛ˦]' : '„xiex“',
+'wjj' : 'ꑣ' : '[ɕɛ˧]' : '„xie“',
+'xn=' : 'ꑤ' : '[ɕɛ˨˩]' : '„xiep“',
+'' : '.' : '[ɕa˥]' : '„xat“',
+'' : '.' : '[ɕa˦]' : '„xax“',
+'' : '.' : '[ɕa˧]' : '„xa“',
+'' : '.' : '[ɕa˨˩]' : '„xap“',
+'' : '.' : '[ɕɔ˥]' : '„xuot“',
+'' : 'ꑥ' : '[ɕɔ˦]' : '„xuox“',
+'uio- wo-' : 'ꑦ' : '[ɕɔ˧]' : '„xuo“',
+'' : '.' : '[ɕɔ˨˩]' : '„xuop“',
+'wuuu' : 'ꑧ' : '[ɕʊ˥]' : '„xot“',
+'' : 'ꑨ' : '[ɕʊ˦]' : '„xox“',
+'fof ffo' : 'ꑩ' : '[ɕʊ˧]' : '„xo“',
+'fxif ffxi' : 'ꑪ' : '[ɕʊ˨˩]' : '„xop“',
+'' : '.' : '[ɕɯ̽˥]' : '„xet“',
+'' : '.' : '[ɕɯ̽˦]' : '„xex“',
+'' : '.' : '[ɕɯ̽˧]' : '„xe“',
+'' : '.' : '[ɕɯ̽˨˩]' : '„xep“',
+'' : '.' : '[ɕv̩ʷ˥]' : '„xut“',
+'' : '.' : '[ɕv̩ʷ˦]' : '„xux“',
+'' : '.' : '[ɕv̩ʷ˧]' : '„xu“',
+'' : '.' : '[ɕv̩ʷ˨˩]' : '„xup“',
+'' : '.' : '[ɕv̠̩ʷ˦]' : '„xurx“',
+'' : '.' : '[ɕv̠̩ʷ˧]' : '„xur“',
+'unl-' : 'ꑫ' : '[ɕz̩˥]' : '„xyt“',
+'' : 'ꑬ' : '[ɕz̩˦]' : '„xyx“',
+'nl' : 'ꑭ' : '[ɕz̩˧]' : '„xy“',
+'unl' : 'ꑮ' : '[ɕz̩˨˩]' : '„xyp“',
+'' : 'ꑯ' : '[ɕz̠̩˦]' : '„xyrx“',
+'uin' : 'ꑰ' : '[ɕz̠̩˧]' : '„xyr“',
+'c+n' : 'ꑱ' : '[ʑɪ˥]' : '„yit“',
+'' : 'ꑲ' : '[ʑɪ˦]' : '„yix“',
+'i-in iin' : 'ꑳ' : '[ʑɪ˧]' : '„yi“',
+'sx' : 'ꑴ' : '[ʑɪ˨˩]' : '„yip“',
+')(n(' : 'ꑵ' : '[ʑɛ˥]' : '„yiet“',
+'' : 'ꑶ' : '[ʑɛ˦]' : '„yiex“',
+'n=' : 'ꑷ' : '[ʑɛ˧]' : '„yie“',
+'sox' : 'ꑸ' : '[ʑɛ˨˩]' : '„yiep“',
+'' : '.' : '[ʑa˥]' : '„yat“',
+'' : '.' : '[ʑa˦]' : '„yax“',
+'' : '.' : '[ʑa˧]' : '„ya“',
+'' : '.' : '[ʑa˨˩]' : '„yap“',
+'uлs=' : 'ꑹ' : '[ʑɔ˥]' : '„yuot“',
+'' : 'ꑺ' : '[ʑɔ˦]' : '„yuox“',
+'o-s- os--' : 'ꑻ' : '[ʑɔ˧]' : '„yuo“',
+'+ic-' : 'ꑼ' : '[ʑɔ˨˩]' : '„yuop“',
+'лus' : 'ꑽ' : '[ʑʊ˥]' : '„yot“',
+'' : 'ꑾ' : '[ʑʊ˦]' : '„yox“',
+'c- є' : 'ꑿ' : '[ʑʊ˧]' : '„yo“',
+'ul-' : 'ꒀ' : '[ʑʊ˨˩]' : '„yop“',
+'' : '.' : '[ʑɯ̽˥]' : '„yet“',
+'' : '.' : '[ʑɯ̽˦]' : '„yex“',
+'' : '.' : '[ʑɯ̽˧]' : '„ye“',
+'' : '.' : '[ʑɯ̽˨˩]' : '„yep“',
+'nn-' : 'ꒁ' : '[ʑv̩ʷ˥]' : '„yut“',
+'' : 'ꒂ' : '[ʑv̩ʷ˦]' : '„yux“',
+'u+w' : 'ꒃ' : '[ʑv̩ʷ˧]' : '„yu“',
+'ii-l' : 'ꒄ' : '[ʑv̩ʷ˨˩]' : '„yup“',
+'' : 'ꒅ' : '[ʑv̠̩ʷ˦]' : '„yurx“',
+'ns-' : 'ꒆ' : '[ʑv̠̩ʷ˧]' : '„yur“',
+'ui-лi' : 'ꒇ' : '[ʑz̩˥]' : '„yyt“',
+'' : 'ꒈ' : '[ʑz̩˦]' : '„yyx“',
+'cl' : 'ꒉ' : '[ʑz̩˧]' : '„yy“',
+'c{' : 'ꒊ' : '[ʑz̩˨˩]' : '„yyp“',
+'' : 'ꒋ' : '[ʑz̠̩˦]' : '„yyrx“',
+')(l-)( )(+)( жж' : 'ꒌ' : '[ʑz̠̩˧]' : '„yyr“',
+#ССЫЛКА!
+#ССЫЛКА!
+'wii' : 'ꀕ' : '〻' : '반복',
+
+`;
+
+        let dictionary = [];
+
+        /**
+         * 토스트 알림 메시지 표시 함수 (alert 대체)
+         */
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-600 text-white'
+            };
+
+            toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2200);
+        }
+
+        /**
+         * 2. 데이터 파싱 및 "◌x" = "◌" 성조 규칙 자동 적용 엔진
+         */
+        function parseAndBuildDictionary(rawText) {
+            const lines = rawText.split('\n');
+            const entries = [];
+
+            // 각 줄 파싱: '코드' : '글자' : '[IPA]' : '„로마자“'
+            const lineRegex = /'([^']*)'\s*:\s*'([^']+)'\s*:\s*'([^']*)'\s*:\s*'([^']*)'/;
+
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed) continue;
+
+                const match = trimmed.match(lineRegex);
+                if (match) {
+                    const rawCodesStr = match[1].trim();
+                    const char = match[2].trim();
+                    const ipa = match[3].trim();
+
+                    // 노수 글자가 없는 항목('.', 공백, 비노수 플레이스홀더 등)은 추천 목록에서 제외
+                    if (!char || char === '.' || char === '-' || char === '∅') {
+                        continue;
+                    }
+
+                    // „jut“ 같은 따옴표 기호 제거 후 순수 로마자 추출
+                    const romanRaw = match[4].trim();
+                    const roman = romanRaw.replace(/[„“"']/g, '').trim();
+
+                    // 공백으로 구분된 여러 닮은꼴 코드 분리
+                    const codes = rawCodesStr ? rawCodesStr.split(/\s+/).filter(Boolean) : [];
+
+                    entries.push({
+                        char,
+                        ipa,
+                        roman,
+                        ownCodes: [...codes],
+                        effectiveCodes: [...codes], // 규칙 적용 후 최종 코드 목록
+                        inheritedFrom: null
+                    });
+                }
+            }
+
+            // 로마자 기준으로 맵 생성 (◌x -> ◌ 매핑용)
+            const romanMap = new Map();
+            for (const entry of entries) {
+                if (entry.roman) {
+                    romanMap.set(entry.roman.toLowerCase(), entry);
+                }
+            }
+
+            // 규칙 적용: 로마자가 "◌x" 형태이면 "◌"의 코드를 똑같이 가짐
+            for (const entry of entries) {
+                const rLower = entry.roman.toLowerCase();
+                if (rLower.endsWith('x') && rLower.length > 1) {
+                    const baseRoman = rLower.slice(0, -1); // 끝의 'x' 제거 -> '◌'
+                    const baseEntry = romanMap.get(baseRoman);
+
+                    if (baseEntry && baseEntry.ownCodes.length > 0) {
+                        // 기존 코드와 기본 성조(◌)의 코드를 중복 없이 합침
+                        const merged = new Set([...entry.effectiveCodes, ...baseEntry.ownCodes]);
+                        entry.effectiveCodes = Array.from(merged);
+                        entry.inheritedFrom = baseEntry.roman;
+                    }
+                }
+            }
+
+            return entries;
+        }
+
+        /**
+         * 3. 순서 무관(Order-Independent) & 다중 문자 일치도 점수 계산 알고리즘
+         * - 사용자가 입력한 문자열(또는 토큰)과 대상 글자의 닮은꼴 코드를 비교
+         * - 순서와 관계없이 일치하는 문자가 많을수록 높은 점수 부여
+         */
+        function calculateMatchScore(query, entry) {
+            const cleanQuery = query.trim().toLowerCase();
+            if (!cleanQuery) return { matched: true, score: 0, matchedCode: entry.effectiveCodes[0] || '' };
+
+            // 공백 제거 버전 (순서 무관 문자 매칭용)
+            const qNoSpace = cleanQuery.replace(/\s+/g, '');
+            if (!qNoSpace) return { matched: true, score: 0, matchedCode: entry.effectiveCodes[0] || '' };
+
+            let bestScore = -1;
+            let bestMatchedCode = '';
+
+            // 1) 닮은꼴 코드들과 비교
+            for (const code of entry.effectiveCodes) {
+                const cLower = code.toLowerCase();
+                
+                // A. 완전 일치 (최고점)
+                if (cLower === qNoSpace || cLower === cleanQuery) {
+                    const score = 1000 + cLower.length * 10;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMatchedCode = code;
+                    }
+                    continue;
+                }
+
+                // B. 순서 무관 멀티셋(Multiset) 문자 교집합 계산
+                // 입력된 글자들 중 코드에 포함된 글자 수 계산
+                const codeCharCounts = {};
+                for (const ch of cLower) {
+                    codeCharCounts[ch] = (codeCharCounts[ch] || 0) + 1;
+                }
+
+                let overlapCount = 0;
+                for (const ch of qNoSpace) {
+                    if (codeCharCounts[ch] && codeCharCounts[ch] > 0) {
+                        overlapCount++;
+                        codeCharCounts[ch]--;
+                    }
+                }
+
+                // 입력한 모든 문자가 대상 코드 안에 순서 무관하게 다 들어있는 경우 (부분집합 매칭)
+                // 또는 일부라도 겹치는 경우 점수 산정
+                if (overlapCount > 0) {
+                    const isAllQueryCharsPresent = (overlapCount === qNoSpace.length);
+                    // 일치한 글자 수(overlapCount)가 많을수록 압도적으로 높은 점수!
+                    let score = overlapCount * 50;
+
+                    if (isAllQueryCharsPresent) {
+                        score += 200; // 입력한 키가 모두 코드에 포함됨
+                    }
+
+                    // 연속 부분 문자열 보너스
+                    if (cLower.includes(qNoSpace)) {
+                        score += 80;
+                    }
+
+                    // 길이가 입력값과 가까울수록(불필요한 여분 문자가 적을수록) 가산점
+                    const lengthDiff = Math.abs(cLower.length - qNoSpace.length);
+                    score -= lengthDiff * 3;
+
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMatchedCode = code;
+                    }
+                }
+            }
+
+            // 2) 보조: 로마자 발음(예: jut, jux)으로 검색한 경우도 매칭 지원
+            if (entry.roman) {
+                const rLower = entry.roman.toLowerCase();
+                if (rLower === qNoSpace) {
+                    const score = 950;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMatchedCode = `발음:${entry.roman}`;
+                    }
+                } else if (rLower.startsWith(qNoSpace)) {
+                    const score = 300 + qNoSpace.length * 20;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMatchedCode = `발음:${entry.roman}`;
+                    }
+                }
+            }
+
+            return {
+                matched: bestScore > 0,
+                score: bestScore,
+                matchedCode: bestMatchedCode || (entry.effectiveCodes[0] || '')
+            };
+        }
+
+        /**
+         * 4. UI 렌더링 및 상호작용 로직
+         */
+        const codeInput = document.getElementById('codeInput');
+        const clearCodeBtn = document.getElementById('clearCodeBtn');
+        const codeKeyboardContainer = document.getElementById('codeKeyboardContainer');
+        const candidatesGrid = document.getElementById('candidatesGrid');
+        const candidateStatusText = document.getElementById('candidateStatusText');
+        const matchCountText = document.getElementById('matchCountText');
+        const nuosuOutput = document.getElementById('nuosuOutput');
+        const ipaOutputDisplay = document.getElementById('ipaOutputDisplay');
+        const charCountDisplay = document.getElementById('charCountDisplay');
+        const dictCountBadge = document.getElementById('dictCountBadge');
+
+        let currentDisplayedCandidates = [];
+        let charToIpaMap = new Map();
+
+        /**
+         * 사전 데이터에 등장하는 모든 닮은꼴 코드 문자를 추출해 사용 빈도순 가상 키보드 렌더링
+         */
+        function renderCodeKeyboard() {
+            const charFreq = new Map();
+            for (const entry of dictionary) {
+                for (const code of entry.ownCodes) {
+                    for (const ch of Array.from(code)) {
+                        if (ch.trim()) {
+                            charFreq.set(ch, (charFreq.get(ch) || 0) + 1);
+                        }
+                    }
+                }
+            }
+
+            // 빈도수 내림차순 정렬 (빈도가 같으면 유니코드 순)
+            const sortedChars = Array.from(charFreq.entries())
+                .sort((a, b) => (b[1] - a[1]) || (a[0].codePointAt(0) - b[0].codePointAt(0)));
+
+            codeKeyboardContainer.innerHTML = '';
+
+            sortedChars.forEach(([ch, count]) => {
+                const isLowFreq = count <= 3;
+                const keyBtn = document.createElement('button');
+                keyBtn.type = 'button';
+                keyBtn.title = `'${ch}' 입력 (사전 내 ${count}회 출현)`;
+
+                // 3회 이하 출현 문자는 회색 톤으로 구분, 4회 이상은 선명한 스타일 적용
+                const colorStyle = isLowFreq
+                    ? 'bg-slate-200/80 hover:bg-slate-500 text-slate-500 hover:text-white border-slate-300'
+                    : 'bg-white hover:bg-indigo-600 text-slate-800 hover:text-white border-slate-300 hover:border-indigo-600 shadow-2xs';
+
+                keyBtn.className = `h-8 px-2 font-mono text-xs sm:text-sm font-medium border rounded-md transition inline-flex items-center gap-1 cursor-pointer select-none ${colorStyle}`;
+                keyBtn.innerHTML = `
+                    <span>${escapeHtml(ch)}</span>
+                    <span class="text-[10px] font-sans ${isLowFreq ? 'text-slate-400 group-hover:text-white' : 'text-indigo-500'} opacity-85">${count}</span>
+                `;
+
+                keyBtn.addEventListener('mouseenter', () => {
+                    const badge = keyBtn.querySelector('span:last-child');
+                    if (badge) badge.classList.add('text-white');
+                });
+                keyBtn.addEventListener('mouseleave', () => {
+                    const badge = keyBtn.querySelector('span:last-child');
+                    if (badge) badge.classList.remove('text-white');
+                });
+
+                keyBtn.addEventListener('click', () => {
+                    insertAtCursor(codeInput, ch);
+                    updateCandidates();
+                    codeInput.focus();
+                });
+
+                codeKeyboardContainer.appendChild(keyBtn);
+            });
+        }
+
+        function updateCandidates() {
+            const query = codeInput.value;
+            clearCodeBtn.classList.toggle('hidden', query.length === 0);
+
+            if (!query.trim()) {
+                currentDisplayedCandidates = dictionary.map(entry => ({
+                    entry,
+                    score: 0,
+                    matchedCode: entry.effectiveCodes[0] || ''
+                }));
+                candidateStatusText.textContent = '전체 등록 글자 목록 (글자 드래그 복사 가능 · 클릭 시 본문 입력)';
+                matchCountText.textContent = `총 ${dictionary.length}자`;
+            } else {
+                const results = [];
+                for (const entry of dictionary) {
+                    const matchInfo = calculateMatchScore(query, entry);
+                    if (matchInfo.matched) {
+                        results.push({
+                            entry,
+                            score: matchInfo.score,
+                            matchedCode: matchInfo.matchedCode
+                        });
+                    }
+                }
+
+                // 점수 높은 순 정렬 후, 동일한 기본 형태(◌)와 ◌x 성조 형태 간에는 항상 ◌가 ◌x보다 앞에 오도록 정렬
+                const getBaseRomanKey = (romanStr) => {
+                    const r = (romanStr || '').toLowerCase().replace(/∅/g, '');
+                    // 끝이 x로 끝나면 x를 떼어낸 기본 형태 키 반환
+                    if (r.endsWith('x') && r.length > 1) {
+                        return { base: r.slice(0, -1), isX: true };
+                    }
+                    return { base: r, isX: false };
+                };
+
+                results.sort((a, b) => {
+                    const aMeta = getBaseRomanKey(a.entry.roman);
+                    const bMeta = getBaseRomanKey(b.entry.roman);
+
+                    // 같은 기본 음절(예: 'i' 와 'ix')에 속하는 경우 점수 차와 무관하게 기본(◌)을 ◌x보다 먼저 배치
+                    if (aMeta.base && bMeta.base && aMeta.base === bMeta.base) {
+                        if (aMeta.isX !== bMeta.isX) {
+                            return aMeta.isX ? 1 : -1;
+                        }
+                    }
+
+                    // 한쪽의 로마자가 다른 쪽 로마자+x 형태와 정확히 대응하는 경우 (예: '∅i' vs '∅ix')
+                    const aRomanClean = (a.entry.roman || '').toLowerCase().replace(/∅/g, '');
+                    const bRomanClean = (b.entry.roman || '').toLowerCase().replace(/∅/g, '');
+                    if (aRomanClean && bRomanClean) {
+                        if (bRomanClean === aRomanClean + 'x') return -1;
+                        if (aRomanClean === bRomanClean + 'x') return 1;
+                    }
+
+                    if (b.score !== a.score) {
+                        return b.score - a.score;
+                    }
+
+                    // 동점일 때는 ◌x 성조가 성조 미표시(끝이 t, x, p가 아닌 형태)보다 뒤에 오도록 배치
+                    const aHasToneSuffix = /[txp]$/.test(aRomanClean);
+                    const bHasToneSuffix = /[txp]$/.test(bRomanClean);
+                    if (aMeta.isX && !bHasToneSuffix) return 1;
+                    if (!aHasToneSuffix && bMeta.isX) return -1;
+
+                    return 0;
+                });
+
+                // 2단계 재배치: 기본/성조 미표시(◌) 글자가 배치될 때 그에 대응하는 ◌x 성조 글자를 반드시 바로 뒤에 묶어 배치
+                const orderedResults = [];
+                const used = new Array(results.length).fill(false);
+
+                for (let i = 0; i < results.length; i++) {
+                    if (used[i]) continue;
+                    const item = results[i];
+                    const curMeta = getBaseRomanKey(item.entry.roman);
+                    const curRomanClean = (item.entry.roman || '').toLowerCase().replace(/∅/g, '');
+
+                    // 현재 항목이 ◌x이고, 아직 배치되지 않은 대응 기본(◌) 항목이 뒤에 있다면 먼저 기본 항목을 배치하도록 건너뜀
+                    if (curMeta.isX) {
+                        const hasLaterBase = results.some((other, j) => {
+                            if (used[j] || j <= i) return false;
+                            const otherRomanClean = (other.entry.roman || '').toLowerCase().replace(/∅/g, '');
+                            const otherMeta = getBaseRomanKey(other.entry.roman);
+                            return (!otherMeta.isX && (
+                                curRomanClean === otherRomanClean + 'x' ||
+                                (curMeta.base && otherMeta.base === curMeta.base)
+                            ));
+                        });
+                        if (hasLaterBase) continue;
+                    }
+
+                    used[i] = true;
+                    orderedResults.push(item);
+
+                    // 기본/성조 미표시 항목을 넣은 직후, 그에 대응하는 ◌x 항목들을 바로 뒤에 연달아 배치
+                    if (!curMeta.isX) {
+                        for (let j = 0; j < results.length; j++) {
+                            if (used[j]) continue;
+                            const cand = results[j];
+                            const candMeta = getBaseRomanKey(cand.entry.roman);
+                            const candRomanClean = (cand.entry.roman || '').toLowerCase().replace(/∅/g, '');
+                            if (candMeta.isX && (
+                                candRomanClean === curRomanClean + 'x' ||
+                                (curMeta.base && candMeta.base === curMeta.base)
+                            )) {
+                                used[j] = true;
+                                orderedResults.push(cand);
+                            }
+                        }
+                    }
+                }
+
+                // 남은 항목(짝이 없는 ◌x 등) 추가
+                for (let i = 0; i < results.length; i++) {
+                    if (!used[i]) {
+                        used[i] = true;
+                        orderedResults.push(results[i]);
+                    }
+                }
+
+                currentDisplayedCandidates = orderedResults;
+
+                candidateStatusText.textContent = `"${query}" 닮은꼴 추천 결과 (일치도순)`;
+                matchCountText.textContent = `${orderedResults.length}개 일치`;
+            }
+
+            renderCandidatesGrid(currentDisplayedCandidates, query.trim().length > 0);
+        }
+
+        function renderCandidatesGrid(items, isSearching) {
+            candidatesGrid.innerHTML = '';
+
+            if (items.length === 0) {
+                candidatesGrid.innerHTML = `
+                    <div class="col-span-full py-10 text-center text-slate-400">
+                        <p class="text-sm font-medium">일치하는 노수어 글자가 없습니다.</p>
+                        <p class="text-xs mt-1">다른 모양 코드를 입력하거나 우측 상단 [사전 데이터 관리]에서 글자를 추가해보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            items.forEach((item, index) => {
+                const { entry } = item;
+                const hotkeyNum = index < 9 ? index + 1 : null;
+                const hasCodes = entry.effectiveCodes.length > 0;
+
+                // 카드 자체에는 cursor-pointer를 주지 않아 내부 노수어 텍스트 커서 드래그(범위 지정 복사)를 원활히 보장
+                const card = document.createElement('div');
+                card.className = `group relative flex flex-col items-center p-3 rounded-xl border text-left transition-all
+                    ${index === 0 && isSearching 
+                        ? 'bg-indigo-50/80 border-indigo-400 ring-2 ring-indigo-500/20 shadow-xs' 
+                        : 'bg-white border-slate-200 hover:border-indigo-300 hover:bg-slate-50'}`;
+
+                // 코드 배지 HTML 구성
+                let codeDisplayHtml = '';
+                if (hasCodes) {
+                    codeDisplayHtml = entry.effectiveCodes.slice(0, 3).map(c => 
+                        `<span class="px-1.5 py-0.5 text-xs font-mono rounded bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(c)}</span>`
+                    ).join('');
+                } else {
+                    codeDisplayHtml = `<span class="px-1.5 py-0.5 text-[11px] rounded bg-slate-50 text-slate-400 border border-dashed border-slate-200">코드 없음</span>`;
+                }
+
+                const cleanChar = Array.from(entry.char.normalize('NFC')).filter(ch => {
+                    const cp = ch.codePointAt(0);
+                    // 노수어 음절(U+A000~U+A48C) 및 반복부호(U+A015)만 남기고 결합 성조/발음기호 제거
+                    return (cp >= 0xA000 && cp <= 0xA48C) || (cp >= 0x3400 && cp <= 0x9FFF);
+                }).join('') || entry.char;
+
+                card.innerHTML = `
+                    <div class="yi-char-box yi-font text-4xl sm:text-5xl text-slate-900 my-1.5 px-4 py-1 rounded-lg bg-slate-50/70 hover:bg-indigo-50/60 select-text cursor-text" title="마우스로 드래그하여 복사할 수 있습니다">${escapeHtml(cleanChar)}</div>
+                    
+                    <div class="flex flex-wrap items-center justify-center gap-1 mt-1 select-none">
+                        ${codeDisplayHtml}
+                    </div>
+                    
+                    <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500 select-none">
+                        <span class="font-semibold text-slate-700">${escapeHtml(entry.roman)}</span>
+                        <span class="text-slate-300">|</span>
+                        <span class="font-mono text-[10px]">${escapeHtml(entry.ipa)}</span>
+                    </div>
+
+                    <div class="mt-2 flex items-center gap-1.5 select-none">
+                        <button type="button" class="insert-char-btn px-2 py-0.5 text-[10px] font-medium bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 rounded transition cursor-pointer" title="본문에 '${entry.char}' 입력">
+                            본문 입력
+                        </button>
+                        <button type="button" class="copy-char-btn px-2 py-0.5 text-[10px] font-medium bg-slate-100 hover:bg-slate-700 text-slate-600 hover:text-white rounded transition cursor-pointer" title="'${entry.char}' 클립보드 복사">
+                            복사
+                        </button>
+                    </div>
+                `;
+
+                const yiCharBox = card.querySelector('.yi-char-box');
+
+                // 글자 영역에서 마우스 드래그 선택이 방해받지 않도록 이벤트 간섭 완전 제거
+                yiCharBox.addEventListener('mousedown', (e) => {
+                    e.stopPropagation();
+                });
+
+                // 본문 입력 버튼
+                card.querySelector('.insert-char-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectCandidate(entry);
+                });
+
+                // 개별 글자 원클릭 복사 버튼 이벤트
+                const copyCharBtn = card.querySelector('.copy-char-btn');
+                copyCharBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    copySingleText(entry.char, `'${entry.char}' (${entry.roman}) 글자가 복사되었습니다.`);
+                });
+
+                candidatesGrid.appendChild(card);
+            });
+        }
+
+        /**
+         * 단일 문자열 클립보드 복사 유틸리티 (iFrame 호환)
+         */
+        function copySingleText(text, successMsg) {
+            const tempInput = document.createElement('textarea');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg, 'success');
+            } catch (err) {
+                showToast('복사에 실패했습니다.', 'warning');
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        /**
+         * 후보 선택 시 노수어 본문 입력창의 커서 위치에 글자 삽입
+         */
+        function selectCandidate(entry) {
+            insertAtCursor(nuosuOutput, entry.char);
+            codeInput.value = '';
+            updateCandidates();
+            codeInput.focus();
+            showToast(`'${entry.char}' (${entry.roman}) 입력됨`, 'info');
+        }
+
+        function insertAtCursor(textarea, text) {
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const value = textarea.value;
+            textarea.value = value.substring(0, start) + text + value.substring(end);
+            textarea.selectionStart = textarea.selectionEnd = start + text.length;
+            if (textarea === nuosuOutput) {
+                updateCharCountAndIpa();
+            }
+        }
+
+        /**
+         * 본문 글자 수 및 하단 МФА(IPA) 실시간 변환 업데이트
+         */
+        function updateCharCountAndIpa() {
+            const text = nuosuOutput.value;
+            const len = Array.from(text).length;
+            charCountDisplay.textContent = `${len} 글자`;
+
+            if (!text) {
+                ipaOutputDisplay.innerHTML = `<span class="text-slate-400 text-xs font-sans">노수어를 입력하면 아래에 МФА(국제음성기호)가 자동으로 표시됩니다.</span>`;
+                return;
+            }
+
+            // 입력된 노수어 각 문자를 사전에 매핑된 МФА(IPA)로 변환
+            const chars = Array.from(text);
+            const ipaTokens = chars.map(ch => {
+                if (ch === '\n') return '\n';
+                if (ch === ' ') return ' ';
+                if (charToIpaMap.has(ch)) {
+                    return charToIpaMap.get(ch);
+                }
+                return ch; // 사전에 없는 문장부호 등은 원문 유지
+            });
+
+            ipaOutputDisplay.textContent = ipaTokens.join(' ').replace(/ \n /g, '\n');
+        }
+
+        /**
+         * 이벤트 바인딩
+         */
+        codeInput.addEventListener('input', updateCandidates);
+
+        // 키보드 단축키: Enter(1순위 입력), 1~9 숫자키(해당 순위 빠른 입력), Esc(입력창 초기화)
+        codeInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                codeInput.value = '';
+                updateCandidates();
+                return;
+            }
+
+            if (e.key === 'Enter' && currentDisplayedCandidates.length > 0) {
+                e.preventDefault();
+                selectCandidate(currentDisplayedCandidates[0].entry);
+                return;
+            }
+
+            if (/^[1-9]$/.test(e.key) && codeInput.value.trim().length > 0) {
+                const idx = parseInt(e.key, 10) - 1;
+                if (currentDisplayedCandidates[idx]) {
+                    e.preventDefault();
+                    selectCandidate(currentDisplayedCandidates[idx].entry);
+                }
+            }
+        });
+
+        clearCodeBtn.addEventListener('click', () => {
+            codeInput.value = '';
+            updateCandidates();
+            codeInput.focus();
+        });
+
+        // 가상 키보드 백스페이스 및 접기/펼치기 버튼
+        document.getElementById('kbdBackspaceBtn').addEventListener('click', () => {
+            const chars = Array.from(codeInput.value);
+            if (chars.length > 0) {
+                chars.pop();
+                codeInput.value = chars.join('');
+                updateCandidates();
+            }
+            codeInput.focus();
+        });
+
+        document.getElementById('toggleKbdBtn').addEventListener('click', () => {
+            codeKeyboardContainer.classList.toggle('hidden');
+        });
+
+        nuosuOutput.addEventListener('input', updateCharCountAndIpa);
+
+        // 문장부호 / 반복부호 빠른 삽입 버튼
+        document.querySelectorAll('.quick-punct').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const str = btn.getAttribute('data-insert');
+                insertAtCursor(nuosuOutput, str);
+                nuosuOutput.focus();
+            });
+        });
+
+        // 한 글자 지우기 (유니코드 서로게이트 페어 안전 처리)
+        document.getElementById('backspaceOutputBtn').addEventListener('click', () => {
+            const chars = Array.from(nuosuOutput.value);
+            if (chars.length > 0) {
+                chars.pop();
+                nuosuOutput.value = chars.join('');
+                updateCharCountAndIpa();
+            }
+            nuosuOutput.focus();
+        });
+
+        // 본문 전체 복사
+        document.getElementById('copyOutputBtn').addEventListener('click', () => {
+            if (!nuosuOutput.value) {
+                showToast('복사할 노수어 내용이 없습니다.', 'warning');
+                return;
+            }
+            copySingleText(nuosuOutput.value, '노수어 전체 문장이 클립보드에 복사되었습니다.');
+        });
+
+        // МФА 복사
+        document.getElementById('copyIpaBtn').addEventListener('click', () => {
+            if (!nuosuOutput.value) {
+                showToast('복사할 МФА 발음 기호가 없습니다.', 'warning');
+                return;
+            }
+            copySingleText(ipaOutputDisplay.textContent, 'МФА(발음 기호)가 클립보드에 복사되었습니다.');
+        });
+
+        // 본문 비우기
+        document.getElementById('clearOutputBtn').addEventListener('click', () => {
+            nuosuOutput.value = '';
+            updateCharCountAndIpa();
+            nuosuOutput.focus();
+        });
+
+        // 사전 데이터 관리 모달 제어
+        const dataModal = document.getElementById('dataModal');
+        const rawDictTextarea = document.getElementById('rawDictTextarea');
+        let currentRawDictText = DEFAULT_RAW_DICT;
+
+        document.getElementById('toggleDataModalBtn').addEventListener('click', () => {
+            rawDictTextarea.value = currentRawDictText;
+            dataModal.classList.remove('hidden');
+        });
+
+        const closeModal = () => dataModal.classList.add('hidden');
+        document.getElementById('closeDataModalBtn').addEventListener('click', closeModal);
+        document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+
+        document.getElementById('resetDefaultDictBtn').addEventListener('click', () => {
+            rawDictTextarea.value = DEFAULT_RAW_DICT;
+            showToast('기본 사전 데이터로 복원되었습니다. [저장 및 적용]을 눌러주세요.', 'info');
+        });
+
+        document.getElementById('saveDictBtn').addEventListener('click', () => {
+            currentRawDictText = rawDictTextarea.value;
+            initDictionary(currentRawDictText);
+            closeModal();
+            showToast(`총 ${dictionary.length}자의 사전 데이터가 적용되었습니다.`, 'success');
+        });
+
+        /**
+         * 초기화 함수
+         */
+        function initDictionary(rawText) {
+            dictionary = parseAndBuildDictionary(rawText);
+            charToIpaMap.clear();
+            for (const entry of dictionary) {
+                if (entry.char && entry.ipa) {
+                    charToIpaMap.set(entry.char, entry.ipa);
+                }
+            }
+            dictCountBadge.textContent = dictionary.length;
+            renderCodeKeyboard();
+            updateCandidates();
+            updateCharCountAndIpa();
+        }
+
+        // 앱 시작 시 기본 사전 로드
+        initDictionary(DEFAULT_RAW_DICT);
+    </script>
+</body>
+</html>
